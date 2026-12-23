@@ -229,6 +229,7 @@ export class NeonRunnerGame {
     this.audio.playUiClick();
     this.resetRunState();
     this.state = 'PLAYING';
+    this.audio.setSlideModulation(false);
     this.audio.startBgm(0, 'playing');
     this.hooks.onStateChange('PLAYING');
     this.syncHud(true);
@@ -566,6 +567,9 @@ export class NeonRunnerGame {
 
     // 6. Consume buffered jump immediately upon landing
     this.tryConsumeJumpBuffer();
+
+    // Sync live slide filter sweep with the runner's actual slide state
+    this.audio.setSlideModulation(this.player.sliding);
 
     // 7. Visual squash-and-stretch, trail & floating reward text
     this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 14);
