@@ -148,6 +148,7 @@ export class NeonRunnerGame {
     this.audio = new SynthAudio(this.save.muted);
     this.player = this.createInitialPlayer();
     this.setupTitleDemoWorld();
+    this.audio.startBgm(0, 'menu');
   }
 
   private createInitialPlayer(): PlayerState {
@@ -228,13 +229,14 @@ export class NeonRunnerGame {
     this.audio.playUiClick();
     this.resetRunState();
     this.state = 'PLAYING';
-    this.audio.startBgm(0);
+    this.audio.startBgm(0, 'playing');
     this.hooks.onStateChange('PLAYING');
     this.syncHud(true);
   }
 
   public goToTitle(): void {
-    this.audio.stopBgm();
+    this.audio.setBgmTier(0);
+    this.audio.setBgmMode('menu');
     this.audio.playUiClick();
     this.state = 'TITLE';
     this.setupTitleDemoWorld();
@@ -244,7 +246,7 @@ export class NeonRunnerGame {
 
   public togglePause(): void {
     if (this.state === 'PLAYING') {
-      this.audio.stopBgm();
+      this.audio.setBgmMode('menu');
       this.audio.playUiClick();
       this.state = 'PAUSED';
       this.player.jumpHeld = false;
@@ -253,7 +255,7 @@ export class NeonRunnerGame {
     } else if (this.state === 'PAUSED') {
       this.audio.playUiClick();
       this.state = 'PLAYING';
-      this.audio.startBgm(this.themeIndex);
+      this.audio.setBgmMode('playing');
       this.hooks.onStateChange('PLAYING');
     }
   }
@@ -878,7 +880,7 @@ export class NeonRunnerGame {
 
   private triggerGameOver(): void {
     this.state = 'GAME_OVER';
-    this.audio.stopBgm();
+    this.audio.setBgmMode('menu');
     this.hitstopTimer = PHYSICS.HITSTOP_DURATION;
     this.shakeTimer = PHYSICS.SHAKE_DURATION;
     this.shakeIntensity = 11;

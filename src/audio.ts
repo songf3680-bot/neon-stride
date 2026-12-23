@@ -1,5 +1,7 @@
 import { THEMES } from './types.ts';
 
+export type BgmMode = 'menu' | 'playing';
+
 interface BarHarmony {
   bass: number;
   pad: readonly number[];
@@ -38,15 +40,18 @@ export class SynthAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean;
   private bgmBus: GainNode | null = null;
+  private bgmFilter: BiquadFilterNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private bgmWanted = false;
+  private bgmMode: BgmMode = 'menu';
   private bgmTierIndex = 0;
   private bgmStep = 0;
   private bgmCurrentBar = 0;
   private jumpPhraseIndex = 0;
   private bgmNextNoteTime = 0;
   private bgmTimerId: number | null = null;
+  private tabHidden = false;
 
   constructor(initialMuted = false) {
     this.muted = initialMuted;
@@ -81,43 +86,105 @@ export class SynthAudio {
   }
 
   public unlock(): void {
-    if (this.muted) return;
+    if (this.muted || this.tabHidden) return;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
+      this.bgmFilter = this.ctx.createBiquadFilter();
+      this.bgmFilter.type = 'lowpass';
+      this.bgmFilter.frequency.value = this.bgmMode === 'menu' ? 680 : 16000;
+
       this.bgmBus = this.ctx.createGain();
-      this.bgmBus.gain.value = 0.28;
+      this.bgmBus.gain.value = this.bgmMode === 'menu' ? 0.21 : 0.28;
+
+      this.bgmFilter.connect(this.bgmBus);
       this.bgmBus.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().then(() => {
-        if (this.bgmWanted && !this.muted) {
+        if (this.bgmWanted && !this.muted && !this.tabHidden) {
+          this.applyBgmMix(true);
           this.resumeBgmLoop();
         }
       });
+    } else if (this.bgmWanted && !this.muted) {
+      this.resumeBgmLoop();
+    }
+  }
+
+  public setTabHidden(hidden: boolean): void {
+    this.tabHidden = hidden;
+    if (hidden) {
+      this.pauseBgmLoop();
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      }
+    } else if (!this.muted) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume().then(() => {
+          if (this.bgmWanted && !this.muted && !this.tabHidden) {
+            this.resumeBgmLoop();
+          }
+        });
+      } else if (this.bgmWanted) {
+        this.resumeBgmLoop();
+      }
     }
   }
 
   private getContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || this.tabHidden) return null;
     if (!this.ctx) this.unlock();
     if (!this.ctx || this.ctx.state !== 'running') return null;
     return this.ctx;
   }
 
-  // --- Procedural 8-bar Synthwave BGM (Chords + Melody + Arp + Rhythm) ---
+  // --- Procedural 8-bar Adaptive Synthwave BGM (Menu lounge <-> Full Run) ---
 
-  public startBgm(tierIndex = 0): void {
+  public startBgm(tierIndex = 0, mode: BgmMode = 'playing'): void {
+    const wasRunning = this.bgmWanted && this.bgmTimerId !== null;
     this.bgmWanted = true;
     this.bgmTierIndex = Math.max(0, Math.min(THEMES.length - 1, tierIndex));
-    this.bgmStep = 0;
-    this.bgmCurrentBar = 0;
-    this.jumpPhraseIndex = 0;
-    if (this.muted) return;
+    this.bgmMode = mode;
+    if (!wasRunning) {
+      this.bgmStep = 0;
+      this.bgmCurrentBar = 0;
+      this.jumpPhraseIndex = 0;
+    }
+    if (this.muted || this.tabHidden) return;
     this.unlock();
+    this.applyBgmMix(false);
     this.resumeBgmLoop();
+  }
+
+  public setBgmMode(mode: BgmMode): void {
+    this.bgmMode = mode;
+    this.bgmWanted = true;
+    this.applyBgmMix(false);
+    if (!this.muted && !this.tabHidden) {
+      this.resumeBgmLoop();
+    }
+  }
+
+  private applyBgmMix(immediate: boolean): void {
+    if (!this.ctx || !this.bgmFilter || !this.bgmBus) return;
+    const now = this.ctx.currentTime;
+    const targetFreq = this.bgmMode === 'menu' ? 680 : 16000;
+    const targetGain = this.bgmMode === 'menu' ? 0.21 : 0.28;
+
+    this.bgmFilter.frequency.cancelScheduledValues(now);
+    this.bgmBus.gain.cancelScheduledValues(now);
+    if (immediate) {
+      this.bgmFilter.frequency.setValueAtTime(targetFreq, now);
+      this.bgmBus.gain.setValueAtTime(targetGain, now);
+    } else {
+      this.bgmFilter.frequency.setValueAtTime(this.bgmFilter.frequency.value, now);
+      this.bgmFilter.frequency.exponentialRampToValueAtTime(targetFreq, now + 0.35);
+      this.bgmBus.gain.setValueAtTime(this.bgmBus.gain.value, now);
+      this.bgmBus.gain.linearRampToValueAtTime(targetGain, now + 0.3);
+    }
   }
 
   public setBgmTier(tierIndex: number): void {
@@ -164,12 +231,13 @@ export class SynthAudio {
 
   private scheduleBgmNotes(): void {
     const ctx = this.getContext();
-    if (!ctx || !this.bgmBus || !this.bgmWanted) {
+    if (!ctx || !this.bgmFilter || !this.bgmWanted) {
       this.pauseBgmLoop();
       return;
     }
 
-    const bpm = THEMES[this.bgmTierIndex]?.bgmBpm ?? 112;
+    // Menu mode glides at a relaxed 102 BPM; gameplay locks to the active tier's BPM
+    const bpm = this.bgmMode === 'menu' ? 102 : (THEMES[this.bgmTierIndex]?.bgmBpm ?? 112);
     const stepDur = 60 / bpm / 4; // 16th note duration
     const lookahead = 0.14;
 
@@ -178,7 +246,7 @@ export class SynthAudio {
     }
 
     while (this.bgmNextNoteTime < ctx.currentTime + lookahead) {
-      this.playBgmStep(ctx, this.bgmBus, this.bgmStep, this.bgmNextNoteTime, stepDur);
+      this.playBgmStep(ctx, this.bgmFilter, this.bgmStep, this.bgmNextNoteTime, stepDur);
       this.bgmNextNoteTime += stepDur;
       this.bgmStep = (this.bgmStep + 1) % 128; // 8 bars * 16 steps
     }
@@ -236,8 +304,9 @@ export class SynthAudio {
       this.playChordPad(ctx, dest, harmony.pad, time, barDur);
     }
 
-    // 2. Melodic Lead Hook (8th-note grid, stands cleanly above the chords)
-    if (beatStep % 2 === 0) {
+    // 2. Melodic Lead Hook (active during gameplay; rests cleanly during menu/game-over lounge mode)
+    const isMenu = this.bgmMode === 'menu';
+    if (!isMenu && beatStep % 2 === 0) {
       const leadFreq = LEAD_MELODY[bar][beatStep / 2];
       if (leadFreq > 0) {
         const osc = ctx.createOscillator();
@@ -271,8 +340,8 @@ export class SynthAudio {
       }
     }
 
-    // 3. Sparkling harmonic arpeggio (gentle shimmer weaving through chord tones)
-    const arpInterval = this.bgmTierIndex >= 1 ? 2 : 4;
+    // 3. Sparkling harmonic arpeggio (gentle quarter-note shimmer in menu, livelier in gameplay)
+    const arpInterval = isMenu ? 4 : (this.bgmTierIndex >= 1 ? 2 : 4);
     if (beatStep % arpInterval === 0) {
       const arpIdx = ARP_ORDER[Math.floor(beatStep / 2) % ARP_ORDER.length];
       const octaveBoost = this.bgmTierIndex >= 3 && beatStep >= 8 ? 2 : 1;
@@ -310,15 +379,15 @@ export class SynthAudio {
       osc.stop(time + stepDur * 1.8);
     }
 
-    // 5. Balanced kick, snare & turnaround fill on bar 8
-    const isTurnaroundFill = bar === 7 && (beatStep === 13 || beatStep === 14 || beatStep === 15);
-    if (beatStep === 0 || beatStep === 8 || (this.bgmTierIndex >= 2 && beatStep === 14 && !isTurnaroundFill)) {
+    // 5. Balanced kick, snare & turnaround fill on bar 8 (menu keeps only soft ambient pulse)
+    const isTurnaroundFill = !isMenu && bar === 7 && (beatStep === 13 || beatStep === 14 || beatStep === 15);
+    if (beatStep === 0 || (!isMenu && beatStep === 8) || (!isMenu && this.bgmTierIndex >= 2 && beatStep === 14 && !isTurnaroundFill)) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(120, time);
       osc.frequency.exponentialRampToValueAtTime(42, time + 0.1);
-      gain.gain.setValueAtTime(0.28, time);
+      gain.gain.setValueAtTime(isMenu ? 0.16 : 0.28, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
       osc.connect(gain);
       gain.connect(dest);
@@ -326,7 +395,7 @@ export class SynthAudio {
       osc.stop(time + 0.13);
     }
 
-    if (beatStep === 4 || beatStep === 12 || isTurnaroundFill) {
+    if (!isMenu && (beatStep === 4 || beatStep === 12 || isTurnaroundFill)) {
       const src = ctx.createBufferSource();
       src.buffer = this.getNoiseBuffer(ctx);
       const filter = ctx.createBiquadFilter();
@@ -342,7 +411,7 @@ export class SynthAudio {
       src.stop(time + 0.105);
     }
 
-    if (beatStep % 2 === 1 && !isTurnaroundFill) {
+    if (!isMenu && beatStep % 2 === 1 && !isTurnaroundFill) {
       const src = ctx.createBufferSource();
       src.buffer = this.getNoiseBuffer(ctx);
       const filter = ctx.createBiquadFilter();

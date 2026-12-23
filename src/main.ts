@@ -146,12 +146,21 @@ handleResize();
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
 
-// Auto-pause if player switches tabs mid-run so they never die off-screen.
+// Auto-pause and suspend audio cleanly when switching browser tabs.
 document.addEventListener('visibilitychange', () => {
+  game.audio.setTabHidden(document.hidden);
   if (document.hidden && game.state === 'PLAYING') {
     game.togglePause();
   }
 });
+
+// Unlock menu ambient BGM on the very first user gesture (satisfies browser autoplay policy).
+const unlockMenuAudio = (): void => {
+  game.audio.unlock();
+};
+window.addEventListener('pointerdown', unlockMenuAudio, { once: true });
+window.addEventListener('touchstart', unlockMenuAudio, { once: true, passive: true });
+window.addEventListener('keydown', unlockMenuAudio, { once: true });
 
 // Unified keyboard & mobile swipe controller
 new InputController(appRoot, {
