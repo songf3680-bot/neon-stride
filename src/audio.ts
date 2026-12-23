@@ -1,6 +1,50 @@
+import { THEMES } from './types.ts';
+
+interface BarHarmony {
+  bass: number;
+  pad: readonly number[];
+  arp: readonly number[];
+}
+
+// 8-bar two-section Synthwave progression:
+// A-section: Am7 -> Fmaj7 -> Cmaj7 -> G6
+// B-section: Dm9 -> Fmaj7 -> Em7   -> E7 (classic turnaround back to Am7)
+const PROGRESSION: readonly BarHarmony[] = [
+  { bass: 110.0, pad: [220.0, 261.63, 329.63, 392.0], arp: [220.0, 261.63, 329.63, 392.0, 440.0] },
+  { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [174.61, 220.0, 261.63, 329.63, 349.23] },
+  { bass: 130.81, pad: [261.63, 329.63, 392.0, 493.88], arp: [261.63, 329.63, 392.0, 493.88, 523.25] },
+  { bass: 98.0, pad: [196.0, 246.94, 293.66, 329.63], arp: [196.0, 246.94, 293.66, 392.0, 440.0] },
+  { bass: 73.42, pad: [220.0, 261.63, 293.66, 329.63], arp: [293.66, 329.63, 349.23, 440.0, 523.25] },
+  { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [220.0, 261.63, 329.63, 440.0, 523.25] },
+  { bass: 82.41, pad: [196.0, 246.94, 293.66, 329.63], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
+  { bass: 82.41, pad: [207.65, 246.94, 293.66, 329.63], arp: [246.94, 311.13, 329.63, 415.3, 493.88] },
+];
+
+// 8-bar melodic cyber lead hook (Hz, 0 = rest; 8 eighth-note slots per bar)
+const LEAD_MELODY: readonly (readonly number[])[] = [
+  [523.25, 0, 493.88, 440.0, 0, 392.0, 440.0, 0], // Bar 1 (Am7)
+  [523.25, 0, 587.33, 523.25, 440.0, 0, 392.0, 0], // Bar 2 (Fmaj7)
+  [659.25, 0, 587.33, 523.25, 0, 493.88, 523.25, 587.33], // Bar 3 (Cmaj7)
+  [587.33, 0, 493.88, 440.0, 392.0, 0, 0, 0], // Bar 4 (G6)
+  [659.25, 0, 587.33, 523.25, 587.33, 0, 659.25, 0], // Bar 5 (Dm9)
+  [783.99, 0, 659.25, 587.33, 523.25, 0, 440.0, 0], // Bar 6 (Fmaj7)
+  [587.33, 0, 659.25, 587.33, 493.88, 0, 440.0, 493.88], // Bar 7 (Em7)
+  [523.25, 493.88, 440.0, 0, 415.3, 0, 493.88, 0], // Bar 8 (E7 turnaround)
+];
+
+const ARP_ORDER = [0, 1, 2, 4, 3, 2, 4, 1];
+
 export class SynthAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private bgmBus: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private bgmWanted = false;
+  private bgmTierIndex = 0;
+  private bgmStep = 0;
+  private bgmNextNoteTime = 0;
+  private bgmTimerId: number | null = null;
 
   constructor(initialMuted = false) {
     this.muted = initialMuted;
@@ -12,13 +56,24 @@ export class SynthAudio {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (this.muted) {
+      this.pauseBgmLoop();
+    } else if (this.bgmWanted) {
+      this.unlock();
+      this.resumeBgmLoop();
+    }
   }
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
-    if (!this.muted) {
+    if (this.muted) {
+      this.pauseBgmLoop();
+    } else {
       this.unlock();
       this.playUiClick();
+      if (this.bgmWanted) {
+        this.resumeBgmLoop();
+      }
     }
     return this.muted;
   }
@@ -26,12 +81,20 @@ export class SynthAudio {
   public unlock(): void {
     if (this.muted) return;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
+      this.bgmBus = this.ctx.createGain();
+      this.bgmBus.gain.value = 0.28;
+      this.bgmBus.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().then(() => {
+        if (this.bgmWanted && !this.muted) {
+          this.resumeBgmLoop();
+        }
+      });
     }
   }
 
@@ -42,6 +105,257 @@ export class SynthAudio {
     return this.ctx;
   }
 
+  // --- Procedural 8-bar Synthwave BGM (Chords + Melody + Arp + Rhythm) ---
+
+  public startBgm(tierIndex = 0): void {
+    this.bgmWanted = true;
+    this.bgmTierIndex = Math.max(0, Math.min(THEMES.length - 1, tierIndex));
+    this.bgmStep = 0;
+    if (this.muted) return;
+    this.unlock();
+    this.resumeBgmLoop();
+  }
+
+  public setBgmTier(tierIndex: number): void {
+    this.bgmTierIndex = Math.max(0, Math.min(THEMES.length - 1, tierIndex));
+  }
+
+  public stopBgm(): void {
+    this.bgmWanted = false;
+    this.pauseBgmLoop();
+  }
+
+  private pauseBgmLoop(): void {
+    if (this.bgmTimerId !== null) {
+      window.clearInterval(this.bgmTimerId);
+      this.bgmTimerId = null;
+    }
+  }
+
+  private resumeBgmLoop(): void {
+    if (this.muted || !this.bgmWanted) return;
+    if (this.bgmTimerId !== null) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    this.bgmNextNoteTime = ctx.currentTime + 0.05;
+    this.bgmTimerId = window.setInterval(() => {
+      this.scheduleBgmNotes();
+    }, 35);
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = Math.floor(ctx.sampleRate * 0.18);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
+
+  private scheduleBgmNotes(): void {
+    const ctx = this.getContext();
+    if (!ctx || !this.bgmBus || !this.bgmWanted) {
+      this.pauseBgmLoop();
+      return;
+    }
+
+    const bpm = THEMES[this.bgmTierIndex]?.bgmBpm ?? 112;
+    const stepDur = 60 / bpm / 4; // 16th note duration
+    const lookahead = 0.14;
+
+    if (this.bgmNextNoteTime < ctx.currentTime - 0.25) {
+      this.bgmNextNoteTime = ctx.currentTime + 0.04;
+    }
+
+    while (this.bgmNextNoteTime < ctx.currentTime + lookahead) {
+      this.playBgmStep(ctx, this.bgmBus, this.bgmStep, this.bgmNextNoteTime, stepDur);
+      this.bgmNextNoteTime += stepDur;
+      this.bgmStep = (this.bgmStep + 1) % 128; // 8 bars * 16 steps
+    }
+  }
+
+  private playChordPad(
+    ctx: AudioContext,
+    dest: AudioNode,
+    notes: readonly number[],
+    time: number,
+    barDur: number,
+  ): void {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(700 + this.bgmTierIndex * 180, time);
+    filter.frequency.linearRampToValueAtTime(1450 + this.bgmTierIndex * 220, time + barDur * 0.45);
+    filter.frequency.linearRampToValueAtTime(620 + this.bgmTierIndex * 120, time + barDur * 0.96);
+
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(0.001, time);
+    padGain.gain.linearRampToValueAtTime(0.115, time + barDur * 0.18);
+    padGain.gain.setValueAtTime(0.1, time + barDur * 0.72);
+    padGain.gain.exponentialRampToValueAtTime(0.001, time + barDur * 0.98);
+
+    filter.connect(padGain);
+    padGain.connect(dest);
+
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
+      // Subtle chorus detune for lush retro-synth width
+      osc.frequency.setValueAtTime(freq, time);
+      osc.detune.setValueAtTime(idx % 2 === 0 ? -6 : 6, time);
+      osc.connect(filter);
+      osc.start(time);
+      osc.stop(time + barDur);
+    });
+  }
+
+  private playBgmStep(
+    ctx: AudioContext,
+    dest: AudioNode,
+    step: number,
+    time: number,
+    stepDur: number,
+  ): void {
+    const bar = Math.floor(step / 16);
+    const beatStep = step % 16;
+    const harmony = PROGRESSION[bar];
+    const barDur = stepDur * 16;
+
+    // 1. Lush Synthwave Chord Pad on beat 1 of each bar (defines harmonic color clearly)
+    if (beatStep === 0) {
+      this.playChordPad(ctx, dest, harmony.pad, time, barDur);
+    }
+
+    // 2. Melodic Lead Hook (8th-note grid, stands cleanly above the chords)
+    if (beatStep % 2 === 0) {
+      const leadFreq = LEAD_MELODY[bar][beatStep / 2];
+      if (leadFreq > 0) {
+        const osc = ctx.createOscillator();
+        const sub = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(leadFreq, time);
+        sub.type = 'triangle';
+        sub.frequency.setValueAtTime(leadFreq, time);
+        sub.detune.setValueAtTime(7, time);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2200 + this.bgmTierIndex * 350, time);
+        filter.frequency.exponentialRampToValueAtTime(950, time + stepDur * 3.1);
+
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.11, time + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 3.2);
+
+        osc.connect(filter);
+        sub.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+
+        osc.start(time);
+        sub.start(time);
+        osc.stop(time + stepDur * 3.3);
+        sub.stop(time + stepDur * 3.3);
+      }
+    }
+
+    // 3. Sparkling harmonic arpeggio (gentle shimmer weaving through chord tones)
+    const arpInterval = this.bgmTierIndex >= 1 ? 2 : 4;
+    if (beatStep % arpInterval === 0) {
+      const arpIdx = ARP_ORDER[Math.floor(beatStep / 2) % ARP_ORDER.length];
+      const octaveBoost = this.bgmTierIndex >= 3 && beatStep >= 8 ? 2 : 1;
+      const freq = harmony.arp[arpIdx] * octaveBoost;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, time);
+      gain.gain.setValueAtTime(0.075, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * (arpInterval * 0.92));
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(time);
+      osc.stop(time + stepDur * arpInterval);
+    }
+
+    // 4. Warm rolling Synthwave bass (pulled back so chords & melody shine)
+    if (beatStep % 2 === 0) {
+      const root = harmony.bass;
+      const freq = beatStep % 4 === 2 ? root * 2 : root;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(300 + this.bgmTierIndex * 70, time);
+      filter.frequency.exponentialRampToValueAtTime(150, time + stepDur * 1.6);
+      gain.gain.setValueAtTime(0.13, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 1.75);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      osc.start(time);
+      osc.stop(time + stepDur * 1.8);
+    }
+
+    // 5. Balanced kick, snare & turnaround fill on bar 8
+    const isTurnaroundFill = bar === 7 && (beatStep === 13 || beatStep === 14 || beatStep === 15);
+    if (beatStep === 0 || beatStep === 8 || (this.bgmTierIndex >= 2 && beatStep === 14 && !isTurnaroundFill)) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(120, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.1);
+      gain.gain.setValueAtTime(0.28, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(time);
+      osc.stop(time + 0.13);
+    }
+
+    if (beatStep === 4 || beatStep === 12 || isTurnaroundFill) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.getNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isTurnaroundFill ? 1700 : 1350, time);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(isTurnaroundFill ? 0.085 : 0.11, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.095);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      src.start(time);
+      src.stop(time + 0.105);
+    }
+
+    if (beatStep % 2 === 1 && !isTurnaroundFill) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.getNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(6400, time);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.025, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.03);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      src.start(time);
+      src.stop(time + 0.035);
+    }
+  }
+
+  // --- Gameplay SFX ---
+
   public playJump(): void {
     const ctx = this.getContext();
     if (!ctx) return;
@@ -51,7 +365,7 @@ export class SynthAudio {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(240, now);
     osc.frequency.exponentialRampToValueAtTime(620, now + 0.11);
-    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.setValueAtTime(0.15, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -115,14 +429,13 @@ export class SynthAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
     const clampedStep = Math.min(comboStep, 10);
-    // Pentatonic-ish cyber pitch climb on consecutive orbs.
     const freq = 520 * Math.pow(1.075, clampedStep);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.09);
-    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.setValueAtTime(0.12, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -141,7 +454,7 @@ export class SynthAudio {
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.1, start);
+      gain.gain.setValueAtTime(0.11, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -155,7 +468,6 @@ export class SynthAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Low sawtooth drop
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'sawtooth';
@@ -168,21 +480,14 @@ export class SynthAudio {
     osc.start(now);
     osc.stop(now + 0.31);
 
-    // Filtered noise burst for neon shatter
-    const bufferSize = Math.floor(ctx.sampleRate * 0.22);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-    }
     const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.getNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(900, now);
     const noiseGain = ctx.createGain();
     noiseGain.gain.setValueAtTime(0.16, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     noise.connect(filter);
     filter.connect(noiseGain);
     noiseGain.connect(ctx.destination);
@@ -200,7 +505,7 @@ export class SynthAudio {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.11, start);
+      gain.gain.setValueAtTime(0.12, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
       osc.connect(gain);
       gain.connect(ctx.destination);

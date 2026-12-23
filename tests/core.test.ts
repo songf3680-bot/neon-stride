@@ -37,24 +37,31 @@ if (typeof globalThis.window === 'undefined') {
   };
 }
 
-test('color-coded difficulty tiers escalate speed strictly and never wrap back to LV.1', () => {
+test('each color-coded difficulty tier holds one steady speed and steps up cleanly on color change', () => {
   assert.equal(getDifficultyIndexForScore(0), 0);
+  assert.equal(getDifficultyIndexForScore(799), 0);
   assert.equal(getDifficultyIndexForScore(800), 1);
+  assert.equal(getDifficultyIndexForScore(1799), 1);
   assert.equal(getDifficultyIndexForScore(1800), 2);
   assert.equal(getDifficultyIndexForScore(3000), 3);
   assert.equal(getDifficultyIndexForScore(6000), 3, 'High score must remain in LV.4 APEX rather than wrapping back');
 
-  const s0 = computeTargetSpeedForScore(0);
-  const s800 = computeTargetSpeedForScore(800);
-  const s1800 = computeTargetSpeedForScore(1800);
-  const s3000 = computeTargetSpeedForScore(3000);
-  const s5000 = computeTargetSpeedForScore(5000);
+  // Speed remains strictly constant within each tier
+  assert.equal(computeTargetSpeedForScore(0), computeTargetSpeedForScore(799));
+  assert.equal(computeTargetSpeedForScore(800), computeTargetSpeedForScore(1799));
+  assert.equal(computeTargetSpeedForScore(1800), computeTargetSpeedForScore(2999));
+  assert.equal(computeTargetSpeedForScore(3000), computeTargetSpeedForScore(9999));
 
-  assert.equal(s0, PHYSICS.BASE_SPEED);
-  assert.ok(s800 > s0 + 50, `LV.2 should noticeably accelerate: ${s0} -> ${s800}`);
-  assert.ok(s1800 > s800 + 60, `LV.3 should noticeably accelerate: ${s800} -> ${s1800}`);
-  assert.ok(s3000 > s1800 + 60, `LV.4 should noticeably accelerate: ${s1800} -> ${s3000}`);
-  assert.equal(s5000, PHYSICS.MAX_SPEED);
+  // Speed steps up cleanly across tiers
+  const s1 = computeTargetSpeedForScore(0);
+  const s2 = computeTargetSpeedForScore(800);
+  const s3 = computeTargetSpeedForScore(1800);
+  const s4 = computeTargetSpeedForScore(3000);
+  assert.equal(s1, PHYSICS.BASE_SPEED);
+  assert.ok(s2 > s1 + 40);
+  assert.ok(s3 > s2 + 40);
+  assert.ok(s4 > s3 + 40);
+  assert.equal(s4, PHYSICS.MAX_SPEED);
 });
 
 test('tier heights are comfortably below max single-jump height', () => {
@@ -71,19 +78,16 @@ test('all generated chunks pass reachability and hazard reaction spacing across 
 
   for (let tierIdx = 0; tierIdx < THEMES.length; tierIdx++) {
     const tier = THEMES[tierIdx];
-    const speeds = [tier.minSpeed, Math.round((tier.minSpeed + tier.maxSpeed) / 2), tier.maxSpeed];
-    for (const speed of speeds) {
-      let x = 0;
-      for (let i = 0; i < 80; i++) {
-        const chunk = gen.generateNext(x, tier.minScore + 100, speed, tierIdx, rng);
-        const report = validateChunkReachability(chunk, speed);
-        assert.equal(
-          report.ok,
-          true,
-          `Tier LV.${tier.level} chunk ${chunk.name} failed at speed=${speed}: ${report.reason}`,
-        );
-        x = chunk.endX;
-      }
+    let x = 0;
+    for (let i = 0; i < 120; i++) {
+      const chunk = gen.generateNext(x, tier.minScore + 100, tier.speed, tierIdx, rng);
+      const report = validateChunkReachability(chunk, tier.speed);
+      assert.equal(
+        report.ok,
+        true,
+        `Tier LV.${tier.level} chunk ${chunk.name} failed at speed=${tier.speed}: ${report.reason}`,
+      );
+      x = chunk.endX;
     }
   }
 });

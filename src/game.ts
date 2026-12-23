@@ -72,13 +72,10 @@ export function getDifficultyIndexForScore(score: number): number {
   return 0;
 }
 
-/** Target speed tied tightly to score & active difficulty tier for snappy, unmistakable escalation. */
+/** Constant target speed for the active difficulty tier — speed only steps up when color changes. */
 export function computeTargetSpeedForScore(score: number): number {
   const idx = getDifficultyIndexForScore(score);
-  const tier = THEMES[idx];
-  const span = Math.max(1, tier.maxScore - tier.minScore);
-  const localT = Math.max(0, Math.min(1, (score - tier.minScore) / span));
-  return Math.min(PHYSICS.MAX_SPEED, tier.minSpeed + (tier.maxSpeed - tier.minSpeed) * localT);
+  return THEMES[idx].speed;
 }
 
 /** Shrinks a rectangle symmetrically around its center for forgiving hazard collision. */
@@ -231,11 +228,13 @@ export class NeonRunnerGame {
     this.audio.playUiClick();
     this.resetRunState();
     this.state = 'PLAYING';
+    this.audio.startBgm(0);
     this.hooks.onStateChange('PLAYING');
     this.syncHud(true);
   }
 
   public goToTitle(): void {
+    this.audio.stopBgm();
     this.audio.playUiClick();
     this.state = 'TITLE';
     this.setupTitleDemoWorld();
@@ -245,6 +244,7 @@ export class NeonRunnerGame {
 
   public togglePause(): void {
     if (this.state === 'PLAYING') {
+      this.audio.stopBgm();
       this.audio.playUiClick();
       this.state = 'PAUSED';
       this.player.jumpHeld = false;
@@ -253,6 +253,7 @@ export class NeonRunnerGame {
     } else if (this.state === 'PAUSED') {
       this.audio.playUiClick();
       this.state = 'PLAYING';
+      this.audio.startBgm(this.themeIndex);
       this.hooks.onStateChange('PLAYING');
     }
   }
@@ -486,11 +487,9 @@ export class NeonRunnerGame {
   }
 
   private updatePlaying(dt: number): void {
-    // 1. Snappy difficulty-driven speed ramp (tracks score tier + subtle time floor so pace always climbs)
+    // 1. Constant speed per difficulty tier; smoothly glides only when crossing into a new color tier
     this.runTime += dt;
-    const scoreTargetSpeed = computeTargetSpeedForScore(this.getScore());
-    const timeFloorSpeed = Math.min(PHYSICS.MAX_SPEED, PHYSICS.BASE_SPEED + this.runTime * 2.4);
-    const targetSpeed = Math.max(scoreTargetSpeed, timeFloorSpeed);
+    const targetSpeed = this.getCurrentTheme().speed;
     if (this.speed < targetSpeed) {
       this.speed = Math.min(targetSpeed, this.speed + PHYSICS.SPEED_LERP_RATE * dt);
     }
@@ -633,6 +632,7 @@ export class NeonRunnerGame {
       this.themeIndex = targetTierIdx;
       this.tierFlashTimer = 0.55;
       const tier = this.getCurrentTheme();
+      this.audio.setBgmTier(this.themeIndex);
       this.audio.playMilestone();
       this.hooks.onMilestone(`${tier.tag} // ${tier.name} · SPEED UP`, tier.primary);
     } else if (this.themeIndex === THEMES.length - 1 && currentScore >= this.nextApexMilestone) {
@@ -878,6 +878,7 @@ export class NeonRunnerGame {
 
   private triggerGameOver(): void {
     this.state = 'GAME_OVER';
+    this.audio.stopBgm();
     this.hitstopTimer = PHYSICS.HITSTOP_DURATION;
     this.shakeTimer = PHYSICS.SHAKE_DURATION;
     this.shakeIntensity = 11;

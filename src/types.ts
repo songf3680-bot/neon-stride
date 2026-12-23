@@ -82,9 +82,10 @@ export interface ThemePalette {
   name: string;
   tag: string;
   minScore: number;
-  maxScore: number;
-  minSpeed: number;
-  maxSpeed: number;
+  /** Constant run speed maintained throughout this difficulty tier. */
+  speed: number;
+  /** Synthwave BGM tempo for this difficulty tier. */
+  bgmBpm: number;
   /** Scales runway spacing per difficulty tier (lower = punchier tempo, still physics-safe). */
   paceFactor: number;
   bgTop: string;
@@ -133,9 +134,9 @@ export const WORLD = {
 
 export const PHYSICS = {
   BASE_SPEED: 365,
-  MAX_SPEED: 680,
-  /** Smoothly accelerates speed toward the active difficulty tier target (px/s^2). */
-  SPEED_LERP_RATE: 110,
+  MAX_SPEED: 575,
+  /** Smoothly glides speed into the next tier's constant speed on color shift (px/s^2). */
+  SPEED_LERP_RATE: 100,
   GRAVITY: 2500,
   JUMP_VELOCITY: -785,
   JUMP_CUT_MULTIPLIER: 2.6,
@@ -173,9 +174,8 @@ export const THEMES: readonly ThemePalette[] = [
     name: 'CYAN SECTOR',
     tag: 'LV.1',
     minScore: 0,
-    maxScore: 800,
-    minSpeed: 365,
-    maxSpeed: 435,
+    speed: 365,
+    bgmBpm: 112,
     paceFactor: 1.0,
     bgTop: '#060a18',
     bgBottom: '#101936',
@@ -193,10 +193,9 @@ export const THEMES: readonly ThemePalette[] = [
     name: 'VIOLET SURGE',
     tag: 'LV.2',
     minScore: 800,
-    maxScore: 1800,
-    minSpeed: 435,
-    maxSpeed: 515,
-    paceFactor: 0.92,
+    speed: 430,
+    bgmBpm: 120,
+    paceFactor: 0.93,
     bgTop: '#120724',
     bgBottom: '#261148',
     grid: 'rgba(196, 92, 255, 0.18)',
@@ -213,10 +212,9 @@ export const THEMES: readonly ThemePalette[] = [
     name: 'SOLAR OVERDRIVE',
     tag: 'LV.3',
     minScore: 1800,
-    maxScore: 3000,
-    minSpeed: 515,
-    maxSpeed: 600,
-    paceFactor: 0.86,
+    speed: 500,
+    bgmBpm: 128,
+    paceFactor: 0.87,
     bgTop: '#1c0a06',
     bgBottom: '#3a160c',
     grid: 'rgba(255, 145, 36, 0.18)',
@@ -233,10 +231,9 @@ export const THEMES: readonly ThemePalette[] = [
     name: 'CRIMSON APEX',
     tag: 'LV.4',
     minScore: 3000,
-    maxScore: 4800,
-    minSpeed: 600,
-    maxSpeed: 680,
-    paceFactor: 0.81,
+    speed: 575,
+    bgmBpm: 136,
+    paceFactor: 0.82,
     bgTop: '#1f040b',
     bgBottom: '#420818',
     grid: 'rgba(255, 48, 92, 0.22)',
