@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#070812" />
+    <title>NEON STRIDE // 赛博霓虹跑酷</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Neon Stride 游戏画布"></canvas>
+
+      <!-- In-game HUD -->
+      <header id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-left">
+          <div class="stat-block">
+            <div class="score-header">
+              <span class="stat-label">SCORE</span>
+              <span id="hud-tier" class="tier-badge">LV.1</span>
+            </div>
+            <span id="hud-score" class="stat-value">00000</span>
+          </div>
+          <div class="stat-block stat-energy">
+            <span class="stat-label">ENERGY</span>
+            <span id="hud-energy" class="stat-value">0</span>
+          </div>
+          <div id="hud-shield-box" class="stat-block stat-shield">
+            <div class="shield-header">
+              <span id="hud-shield-label" class="stat-label">SHIELD 0/10</span>
+              <span id="hud-combo" class="combo-badge hidden">x2</span>
+            </div>
+            <div class="shield-track">
+              <div id="hud-shield-fill" class="shield-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div class="stat-block stat-best">
+            <span class="stat-label">BEST</span>
+            <span id="hud-best" class="stat-value">00000</span>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-hud-mute" class="icon-btn" type="button" aria-label="切换音效">🔊</button>
+            <button id="btn-hud-pause" class="icon-btn" type="button" aria-label="暂停游戏">❚❚</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Milestone Banner -->
+      <div id="milestone-toast" class="milestone-toast hidden" aria-hidden="true"></div>
+
+      <!-- Title / Main Menu Overlay -->
+      <section id="screen-title" class="overlay">
+        <div class="panel panel-title">
+          <div class="brand-badge">CYBER VECTOR RUNNER</div>
+          <h1 class="game-title">NEON <span>STRIDE</span></h1>
+          <p class="tagline">背景变色即升档加速 · 集满 10 能量点激活 12s 霓虹护盾</p>
+
+          <div class="title-stats">
+            <div class="pill">
+              <span class="pill-label">历史最高</span>
+              <strong id="title-best">00000</strong>
+            </div>
+            <div class="pill">
+              <span class="pill-label">累计能量</span>
+              <strong id="title-total-energy">0</strong>
+            </div>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="btn btn-primary" type="button">开始奔跑</button>
+            <button id="btn-title-mute" class="btn btn-ghost" type="button">音效：开</button>
+          </div>
+
+          <div class="controls-guide">
+            <div class="guide-col">
+              <span class="guide-title">电脑键盘</span>
+              <span><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> 跳跃（长短按调高度）</span>
+              <span><kbd>↓</kbd> / <kbd>S</kbd> 按住持续滑铲 · 空中速降 · 穿层</span>
+            </div>
+            <div class="guide-col">
+              <span class="guide-title">手机滑屏</span>
+              <span><strong>上滑</strong> 起跳（可打断滑铲）</span>
+              <span><strong>下滑按住</strong> 持续滑铲 · 速降 · 穿层下落</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="screen-pause" class="overlay hidden">
+        <div class="panel panel-compact">
+          <h2 class="panel-heading">已暂停</h2>
+          <div class="menu-actions vertical">
+            <button id="btn-resume" class="btn btn-primary" type="button">继续奔跑</button>
+            <button id="btn-pause-restart" class="btn btn-secondary" type="button">重新开始</button>
+            <button id="btn-pause-menu" class="btn btn-ghost" type="button">返回主界面</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="screen-gameover" class="overlay hidden">
+        <div class="panel panel-compact">
+          <div id="gameover-new-best" class="new-best hidden">NEW RECORD</div>
+          <h2 class="panel-heading">SIGNAL LOST</h2>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span class="summary-label">本局得分</span>
+              <strong id="go-score" class="summary-value">0</strong>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">本局能量</span>
+              <strong id="go-energy" class="summary-value accent">+0</strong>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">历史最高</span>
+              <strong id="go-best" class="summary-value">0</strong>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">累计能量</span>
+              <strong id="go-total-energy" class="summary-value">0</strong>
+            </div>
+          </div>
+
+          <div class="menu-actions vertical">
+            <button id="btn-restart" class="btn btn-primary" type="button">再来一局</button>
+            <button id="btn-gameover-menu" class="btn btn-ghost" type="button">返回主界面</button>
+          </div>
+          <p class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

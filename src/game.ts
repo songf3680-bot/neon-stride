@@ -1,0 +1,1027 @@
+import { SynthAudio } from './audio.ts';
+import { ChunkGenerator } from './chunks.ts';
+import { loadSaveData, persistSaveData } from './storage.ts';
+import {
+  PHYSICS,
+  THEMES,
+  WORLD,
+  type Afterimage,
+  type EnergyOrb,
+  type FloatingText,
+  type GameState,
+  type Hazard,
+  type InputSource,
+  type Particle,
+  type Platform,
+  type Rect,
+  type RunSummary,
+  type SaveData,
+  type ThemePalette,
+} from './types.ts';
+
+export interface PlayerState {
+  x: number;
+  /** Feet Y coordinate in logical world space. */
+  y: number;
+  vy: number;
+  grounded: boolean;
+  standingPlatformId: number | null;
+  standingOneWay: boolean;
+  sliding: boolean;
+  slideTimer: number;
+  coyoteTimer: number;
+  jumpBufferTimer: number;
+  jumpBufferSource: InputSource;
+  jumpHeld: boolean;
+  downHeld: boolean;
+  lastJumpSource: InputSource;
+  dropThroughTimer: number;
+  dropThroughPlatformId: number | null;
+  /** Buffers a slide if Down was triggered mid-air right before touchdown. */
+  landSlideBuffered: boolean;
+  landSlideSource: InputSource;
+  squashX: number;
+  squashY: number;
+  runCycle: number;
+}
+
+export interface HudSnapshot {
+  score: number;
+  energy: number;
+  bestScore: number;
+  shieldCharge: number;
+  shieldActive: boolean;
+  shieldTimer: number;
+  comboMultiplier: number;
+  difficultyTag: string;
+  difficultyColor: string;
+}
+
+export interface GameHooks {
+  onStateChange: (state: GameState, summary?: RunSummary) => void;
+  onHudUpdate: (hud: HudSnapshot) => void;
+  onMilestone: (title: string, color: string) => void;
+  onSaveChange: (save: SaveData) => void;
+}
+
+/** Returns 0-based difficulty tier index (0..3) directly matching the color-coded theme. */
+export function getDifficultyIndexForScore(score: number): number {
+  for (let i = THEMES.length - 1; i >= 0; i--) {
+    if (score >= THEMES[i].minScore) return i;
+  }
+  return 0;
+}
+
+/** Target speed tied tightly to score & active difficulty tier for snappy, unmistakable escalation. */
+export function computeTargetSpeedForScore(score: number): number {
+  const idx = getDifficultyIndexForScore(score);
+  const tier = THEMES[idx];
+  const span = Math.max(1, tier.maxScore - tier.minScore);
+  const localT = Math.max(0, Math.min(1, (score - tier.minScore) / span));
+  return Math.min(PHYSICS.MAX_SPEED, tier.minSpeed + (tier.maxSpeed - tier.minSpeed) * localT);
+}
+
+/** Shrinks a rectangle symmetrically around its center for forgiving hazard collision. */
+export function shrinkRect(r: Rect, ratio: number): Rect {
+  const dx = (r.w * ratio) / 2;
+  const dy = (r.h * ratio) / 2;
+  return {
+    x: r.x + dx,
+    y: r.y + dy,
+    w: Math.max(2, r.w - dx * 2),
+    h: Math.max(2, r.h - dy * 2),
+  };
+}
+
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+export class NeonRunnerGame {
+  public state: GameState = 'TITLE';
+  public readonly audio: SynthAudio;
+  public save: SaveData;
+
+  public speed: number = PHYSICS.BASE_SPEED;
+  public runTime = 0;
+  public worldScroll = 0;
+  public elapsedTime = 0;
+  public distanceScore = 0;
+  public bonusScore = 0;
+  public runEnergy = 0;
+  public themeIndex = 0;
+  public nextApexMilestone: number = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
+  public tierFlashTimer = 0;
+
+  // Reward mechanics: combo multiplier + 10-orb timed Neon Shield / Overcharge bonus
+  public shieldCharge = 0;
+  public shieldTimer = 0;
+  public invulnTimer = 0;
+  public comboCount = 0;
+  public comboMultiplier = 1;
+  public comboTimer = 0;
+
+  public get shieldActive(): boolean {
+    return this.shieldTimer > 0;
+  }
+
+  public hitstopTimer = 0;
+  public shakeTimer = 0;
+  public shakeIntensity = 0;
+  public restartCooldown = 0;
+
+  public player: PlayerState;
+  public platforms: Platform[] = [];
+  public hazards: Hazard[] = [];
+  public orbs: EnergyOrb[] = [];
+  public particles: Particle[] = [];
+  public afterimages: Afterimage[] = [];
+  public floatingTexts: FloatingText[] = [];
+
+  private readonly chunks = new ChunkGenerator();
+  private readonly hooks: GameHooks;
+  private generatedUpToX = 0;
+  private trailAccumulator = 0;
+  private lastHudKey = '';
+  private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
+
+  constructor(hooks: GameHooks) {
+    this.hooks = hooks;
+    this.save = loadSaveData();
+    this.audio = new SynthAudio(this.save.muted);
+    this.player = this.createInitialPlayer();
+    this.setupTitleDemoWorld();
+  }
+
+  private createInitialPlayer(): PlayerState {
+    return {
+      x: WORLD.PLAYER_X,
+      y: WORLD.GROUND_Y,
+      vy: 0,
+      grounded: true,
+      standingPlatformId: null,
+      standingOneWay: false,
+      sliding: false,
+      slideTimer: 0,
+      coyoteTimer: PHYSICS.COYOTE_TIME,
+      jumpBufferTimer: 0,
+      jumpBufferSource: 'keyboard',
+      jumpHeld: false,
+      downHeld: false,
+      lastJumpSource: 'keyboard',
+      dropThroughTimer: 0,
+      dropThroughPlatformId: null,
+      landSlideBuffered: false,
+      landSlideSource: 'keyboard',
+      squashX: 1,
+      squashY: 1,
+      runCycle: 0,
+    };
+  }
+
+  public getCurrentTheme(): ThemePalette {
+    return THEMES[Math.min(this.themeIndex, THEMES.length - 1)];
+  }
+
+  public getScore(): number {
+    return Math.floor(this.distanceScore + this.bonusScore);
+  }
+
+  public setVisibleWorldWidth(width: number): void {
+    this.viewRightWorldExtent = Math.max(WORLD.MIN_VIEW_WIDTH, width) + 560;
+  }
+
+  public toggleMute(): boolean {
+    const muted = this.audio.toggleMute();
+    this.save = { ...this.save, muted };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
+    return muted;
+  }
+
+  private setupTitleDemoWorld(): void {
+    this.platforms = [];
+    this.hazards = [];
+    this.orbs = [];
+    this.particles = [];
+    this.afterimages = [];
+    this.floatingTexts = [];
+    this.worldScroll = 0;
+    this.speed = PHYSICS.BASE_SPEED * 0.85;
+    this.themeIndex = 0;
+    this.shieldTimer = 0;
+    this.shieldCharge = 0;
+    this.invulnTimer = 0;
+    this.player = this.createInitialPlayer();
+
+    this.platforms.push({
+      id: 0,
+      x: -200,
+      y: WORLD.GROUND_Y,
+      w: 2600,
+      h: WORLD.GROUND_THICKNESS,
+      oneWay: false,
+      tier: 0,
+    });
+    this.generatedUpToX = 2400;
+  }
+
+  public startRun(): void {
+    this.audio.unlock();
+    this.audio.playUiClick();
+    this.resetRunState();
+    this.state = 'PLAYING';
+    this.hooks.onStateChange('PLAYING');
+    this.syncHud(true);
+  }
+
+  public goToTitle(): void {
+    this.audio.playUiClick();
+    this.state = 'TITLE';
+    this.setupTitleDemoWorld();
+    this.hooks.onStateChange('TITLE');
+    this.hooks.onSaveChange(this.save);
+  }
+
+  public togglePause(): void {
+    if (this.state === 'PLAYING') {
+      this.audio.playUiClick();
+      this.state = 'PAUSED';
+      this.player.jumpHeld = false;
+      this.player.downHeld = false;
+      this.hooks.onStateChange('PAUSED');
+    } else if (this.state === 'PAUSED') {
+      this.audio.playUiClick();
+      this.state = 'PLAYING';
+      this.hooks.onStateChange('PLAYING');
+    }
+  }
+
+  private resetRunState(): void {
+    this.runTime = 0;
+    this.speed = PHYSICS.BASE_SPEED;
+    this.worldScroll = 0;
+    this.distanceScore = 0;
+    this.bonusScore = 0;
+    this.runEnergy = 0;
+    this.themeIndex = 0;
+    this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
+    this.tierFlashTimer = 0;
+
+    this.shieldCharge = 0;
+    this.shieldTimer = 0;
+    this.invulnTimer = 0;
+    this.comboCount = 0;
+    this.comboMultiplier = 1;
+    this.comboTimer = 0;
+
+    this.hitstopTimer = 0;
+    this.shakeTimer = 0;
+    this.shakeIntensity = 0;
+    this.restartCooldown = 0;
+    this.lastHudKey = '';
+
+    this.player = this.createInitialPlayer();
+    this.platforms = [];
+    this.hazards = [];
+    this.orbs = [];
+    this.particles = [];
+    this.afterimages = [];
+    this.floatingTexts = [];
+
+    const startChunk = this.chunks.createStartChunk();
+    this.appendChunk(startChunk);
+    this.ensureWorldGenerated();
+  }
+
+  private appendChunk(chunk: ReturnType<ChunkGenerator['createStartChunk']>): void {
+    this.platforms.push(...chunk.platforms);
+    this.hazards.push(...chunk.hazards);
+    this.orbs.push(...chunk.orbs);
+    this.generatedUpToX = chunk.endX;
+  }
+
+  private ensureWorldGenerated(): void {
+    while (this.generatedUpToX < this.viewRightWorldExtent) {
+      const next = this.chunks.generateNext(
+        this.generatedUpToX,
+        this.getScore(),
+        this.speed,
+        this.themeIndex,
+      );
+      this.appendChunk(next);
+    }
+  }
+
+  // --- Input handlers ---
+
+  public onJumpPress(source: InputSource): void {
+    this.audio.unlock();
+    if (this.state === 'TITLE') {
+      this.startRun();
+      return;
+    }
+    if (this.state === 'GAME_OVER') {
+      if (this.restartCooldown <= 0) {
+        this.startRun();
+      }
+      return;
+    }
+    if (this.state !== 'PLAYING') return;
+
+    this.player.jumpHeld = source === 'keyboard';
+    this.player.jumpBufferTimer = PHYSICS.JUMP_BUFFER_TIME;
+    this.player.jumpBufferSource = source;
+    this.player.landSlideBuffered = false;
+
+    this.tryConsumeJumpBuffer();
+  }
+
+  public onJumpRelease(): void {
+    this.player.jumpHeld = false;
+  }
+
+  public onDownPress(source: InputSource): void {
+    this.audio.unlock();
+    if (this.state !== 'PLAYING') return;
+
+    // Both keyboard hold and touch swipe-and-hold keep sliding active until released.
+    this.player.downHeld = true;
+
+    if (this.player.grounded) {
+      if (this.player.standingOneWay && this.player.standingPlatformId !== null) {
+        this.player.dropThroughPlatformId = this.player.standingPlatformId;
+        this.player.dropThroughTimer = PHYSICS.DROP_THROUGH_DURATION;
+        this.player.grounded = false;
+        this.player.standingPlatformId = null;
+        this.player.standingOneWay = false;
+        this.player.coyoteTimer = 0;
+        this.player.sliding = false;
+        this.player.slideTimer = 0;
+        this.player.vy = PHYSICS.DROP_THROUGH_VELOCITY;
+        this.player.squashX = 0.82;
+        this.player.squashY = 1.2;
+        this.audio.playDropThrough();
+        this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y, this.getCurrentTheme().rail, 8, 'square');
+      } else {
+        this.enterSlide(source);
+      }
+    } else {
+      if (this.player.vy < PHYSICS.FAST_FALL_VELOCITY) {
+        this.player.vy = PHYSICS.FAST_FALL_VELOCITY;
+        this.player.squashX = 0.8;
+        this.player.squashY = 1.24;
+        this.audio.playDropThrough();
+      }
+      this.player.landSlideBuffered = true;
+      this.player.landSlideSource = source;
+    }
+  }
+
+  public onDownRelease(): void {
+    this.player.downHeld = false;
+    this.player.landSlideBuffered = false;
+  }
+
+  public onQuickConfirm(): void {
+    this.audio.unlock();
+    if (this.state === 'TITLE') {
+      this.startRun();
+    } else if (this.state === 'GAME_OVER' && this.restartCooldown <= 0) {
+      this.startRun();
+    } else if (this.state === 'PAUSED') {
+      this.togglePause();
+    }
+  }
+
+  private enterSlide(source: InputSource): void {
+    const wasSliding = this.player.sliding;
+    this.player.sliding = true;
+    const targetDuration =
+      source === 'touch' ? PHYSICS.MOBILE_SLIDE_DURATION : PHYSICS.KEYBOARD_MIN_SLIDE_DURATION;
+    this.player.slideTimer = Math.max(this.player.slideTimer, targetDuration);
+    if (!wasSliding) {
+      this.player.squashX = 1.18;
+      this.player.squashY = 0.82;
+      this.audio.playSlide();
+      this.spawnBurst(this.player.x + 8, this.player.y - 4, this.getCurrentTheme().primary, 6, 'square');
+    }
+  }
+
+  private tryConsumeJumpBuffer(): boolean {
+    if (this.player.jumpBufferTimer <= 0) return false;
+    if (!this.player.grounded && this.player.coyoteTimer <= 0) return false;
+
+    this.player.grounded = false;
+    this.player.standingPlatformId = null;
+    this.player.standingOneWay = false;
+    this.player.coyoteTimer = 0;
+    this.player.jumpBufferTimer = 0;
+    this.player.sliding = false;
+    this.player.slideTimer = 0;
+    this.player.landSlideBuffered = false;
+    this.player.vy = PHYSICS.JUMP_VELOCITY;
+    this.player.lastJumpSource = this.player.jumpBufferSource;
+    this.player.squashX = 0.78;
+    this.player.squashY = 1.28;
+
+    this.audio.playJump();
+    this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y, this.getCurrentTheme().player, 8, 'square');
+    return true;
+  }
+
+  // --- Frame update ---
+
+  public update(rawDt: number): void {
+    const dt = Math.min(rawDt, 0.05);
+    this.elapsedTime += dt;
+
+    if (this.state === 'PAUSED') return;
+
+    if (this.state === 'TITLE') {
+      this.updateTitleDemo(dt);
+      return;
+    }
+
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    }
+
+    if (this.state === 'GAME_OVER') {
+      if (this.restartCooldown > 0) {
+        this.restartCooldown = Math.max(0, this.restartCooldown - dt);
+      }
+      this.updateParticles(dt);
+      this.updateAfterimages(dt);
+      this.updateFloatingTexts(dt);
+      return;
+    }
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.updateParticles(dt * 0.35);
+      return;
+    }
+
+    this.updatePlaying(dt);
+  }
+
+  private updateTitleDemo(dt: number): void {
+    const dx = this.speed * dt;
+    this.worldScroll += dx;
+    this.player.runCycle += dt * 9;
+    this.trailAccumulator += dt;
+    if (this.trailAccumulator >= 0.05) {
+      this.trailAccumulator = 0;
+      this.afterimages.push({
+        x: this.player.x,
+        y: this.player.y,
+        w: WORLD.PLAYER_STAND_W,
+        h: WORLD.PLAYER_STAND_H,
+        sliding: false,
+        alpha: 0.35,
+      });
+    }
+    this.updateAfterimages(dt, dx);
+  }
+
+  private updatePlaying(dt: number): void {
+    // 1. Snappy difficulty-driven speed ramp (tracks score tier + subtle time floor so pace always climbs)
+    this.runTime += dt;
+    const scoreTargetSpeed = computeTargetSpeedForScore(this.getScore());
+    const timeFloorSpeed = Math.min(PHYSICS.MAX_SPEED, PHYSICS.BASE_SPEED + this.runTime * 2.4);
+    const targetSpeed = Math.max(scoreTargetSpeed, timeFloorSpeed);
+    if (this.speed < targetSpeed) {
+      this.speed = Math.min(targetSpeed, this.speed + PHYSICS.SPEED_LERP_RATE * dt);
+    }
+    const dx = this.speed * dt;
+    this.worldScroll += dx;
+    this.distanceScore += dx * PHYSICS.DISTANCE_SCORE_RATE;
+
+    if (this.tierFlashTimer > 0) {
+      this.tierFlashTimer = Math.max(0, this.tierFlashTimer - dt);
+    }
+
+    // 2. Scroll world entities leftward
+    for (const p of this.platforms) p.x -= dx;
+    for (const h of this.hazards) {
+      h.x -= dx;
+      if (h.bobAmp > 0) {
+        h.y = h.baseY + Math.sin(this.elapsedTime * 4.6 + h.bobPhase) * h.bobAmp;
+      }
+    }
+    for (const o of this.orbs) o.x -= dx;
+    this.generatedUpToX -= dx;
+
+    // 3. Timers (jump buffer, drop-through, invulnerability, combo decay)
+    if (this.player.jumpBufferTimer > 0) {
+      this.player.jumpBufferTimer = Math.max(0, this.player.jumpBufferTimer - dt);
+    }
+    if (this.player.dropThroughTimer > 0) {
+      this.player.dropThroughTimer = Math.max(0, this.player.dropThroughTimer - dt);
+      if (this.player.dropThroughTimer === 0) {
+        this.player.dropThroughPlatformId = null;
+      }
+    }
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    }
+    if (this.shieldTimer > 0) {
+      this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer === 0) {
+        this.comboCount = 0;
+        this.comboMultiplier = 1;
+      }
+    }
+
+    if (this.player.sliding) {
+      this.player.slideTimer = Math.max(0, this.player.slideTimer - dt);
+      if (this.player.slideTimer <= 0 && !this.player.downHeld) {
+        this.player.sliding = false;
+      }
+    }
+
+    // 4. Vertical physics
+    const prevY = this.player.y;
+    if (!this.player.grounded) {
+      let gravityScale = 1;
+      if (
+        this.player.lastJumpSource === 'keyboard' &&
+        !this.player.jumpHeld &&
+        this.player.vy < -180
+      ) {
+        gravityScale = PHYSICS.JUMP_CUT_MULTIPLIER;
+      }
+      this.player.vy += PHYSICS.GRAVITY * gravityScale * dt;
+      this.player.y += this.player.vy * dt;
+      this.player.coyoteTimer = Math.max(0, this.player.coyoteTimer - dt);
+    }
+
+    // 5. Platform collision & solid ledge mantling
+    this.resolvePlatforms(prevY);
+
+    // 6. Consume buffered jump immediately upon landing
+    this.tryConsumeJumpBuffer();
+
+    // 7. Visual squash-and-stretch, trail & floating reward text
+    this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 14);
+    this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 14);
+    if (this.player.grounded) {
+      this.player.runCycle += dt * (this.speed / 28);
+      if (this.player.sliding && Math.random() < 0.55) {
+        this.particles.push({
+          x: this.player.x + 4,
+          y: this.player.y - 2,
+          vx: -this.speed * 0.45 - Math.random() * 80,
+          vy: -25 - Math.random() * 55,
+          size: 3 + Math.random() * 2.5,
+          color: this.getCurrentTheme().secondary,
+          alpha: 0.9,
+          life: 0.24,
+          maxLife: 0.24,
+          shape: 'square',
+          rotation: 0,
+          vRot: 0,
+        });
+      }
+    }
+
+    this.trailAccumulator += dt;
+    if (this.trailAccumulator >= 0.036) {
+      this.trailAccumulator = 0;
+      const box = this.getPlayerVisualRect();
+      this.afterimages.push({
+        x: box.x,
+        y: box.y + box.h,
+        w: box.w,
+        h: box.h,
+        sliding: this.player.sliding,
+        alpha: 0.34,
+      });
+    }
+
+    this.updateParticles(dt, dx * 0.35);
+    this.updateAfterimages(dt, dx);
+    this.updateFloatingTexts(dt);
+
+    // 8. Collect orbs & process combo / shield charge rewards
+    this.checkOrbPickups();
+
+    // 9. Abyss fall (always fatal) & hazard collisions (absorbed by Neon Shield if active)
+    if (this.player.y > WORLD.ABYSS_DEATH_Y) {
+      this.triggerGameOver();
+      return;
+    }
+
+    const hitHazard = this.findCollidingHazard();
+    if (hitHazard) {
+      if (this.shieldActive) {
+        this.consumeShieldOnHit(hitHazard);
+      } else {
+        this.triggerGameOver();
+        return;
+      }
+    }
+
+    // 10. Check difficulty tier transition (background color change = difficulty + speed step-up!)
+    const currentScore = this.getScore();
+    const targetTierIdx = getDifficultyIndexForScore(currentScore);
+    if (targetTierIdx > this.themeIndex) {
+      this.themeIndex = targetTierIdx;
+      this.tierFlashTimer = 0.55;
+      const tier = this.getCurrentTheme();
+      this.audio.playMilestone();
+      this.hooks.onMilestone(`${tier.tag} // ${tier.name} · SPEED UP`, tier.primary);
+    } else if (this.themeIndex === THEMES.length - 1 && currentScore >= this.nextApexMilestone) {
+      this.nextApexMilestone += PHYSICS.APEX_MILESTONE_STEP;
+      this.tierFlashTimer = 0.35;
+      const tier = this.getCurrentTheme();
+      this.audio.playMilestone();
+      this.hooks.onMilestone(`${currentScore} PTS // APEX OVERLIMIT`, tier.secondary);
+    }
+
+    // 11. Cull offscreen entities & generate upcoming chunks
+    this.platforms = this.platforms.filter((p) => p.x + p.w > -240);
+    this.hazards = this.hazards.filter((h) => h.x + h.w > -180);
+    this.orbs = this.orbs.filter((o) => !o.collected && o.x + o.radius > -120);
+    this.ensureWorldGenerated();
+
+    this.syncHud(false);
+  }
+
+  private resolvePlatforms(prevY: number): void {
+    const pRect = this.getPlayerVisualRect();
+    const footLeft = pRect.x + 5;
+    const footRight = pRect.x + pRect.w - 5;
+
+    if (this.player.grounded) {
+      const current = this.platforms.find((p) => p.id === this.player.standingPlatformId);
+      if (current && footRight > current.x && footLeft < current.x + current.w) {
+        this.player.y = current.y;
+        this.player.coyoteTimer = PHYSICS.COYOTE_TIME;
+        return;
+      }
+      this.player.grounded = false;
+      this.player.standingPlatformId = null;
+      this.player.standingOneWay = false;
+      this.player.coyoteTimer = PHYSICS.COYOTE_TIME;
+      if (this.player.sliding) {
+        this.player.sliding = false;
+        this.player.slideTimer = 0;
+      }
+    }
+
+    if (this.player.vy >= 0) {
+      let landedPlatform: Platform | null = null;
+
+      for (const p of this.platforms) {
+        if (footRight <= p.x || footLeft >= p.x + p.w) continue;
+        if (p.oneWay && p.id === this.player.dropThroughPlatformId && this.player.dropThroughTimer > 0) {
+          continue;
+        }
+
+        const crossedTop = prevY <= p.y + 4 && this.player.y >= p.y;
+        const nearSolidLip =
+          !p.oneWay &&
+          footRight - p.x <= 30 &&
+          this.player.y > p.y &&
+          this.player.y <= p.y + PHYSICS.LEDGE_MANTLE_TOLERANCE;
+
+        if (crossedTop || nearSolidLip) {
+          if (!landedPlatform || p.y < landedPlatform.y) {
+            landedPlatform = p;
+          }
+        }
+      }
+
+      if (landedPlatform) {
+        const wasHardDrop = this.player.vy > 600;
+        this.player.y = landedPlatform.y;
+        this.player.vy = 0;
+        this.player.grounded = true;
+        this.player.standingPlatformId = landedPlatform.id;
+        this.player.standingOneWay = landedPlatform.oneWay;
+        this.player.coyoteTimer = PHYSICS.COYOTE_TIME;
+        this.player.squashX = wasHardDrop ? 1.24 : 1.14;
+        this.player.squashY = wasHardDrop ? 0.78 : 0.88;
+        this.audio.playLand();
+        this.spawnBurst(
+          this.player.x + WORLD.PLAYER_STAND_W / 2,
+          landedPlatform.y,
+          landedPlatform.oneWay ? this.getCurrentTheme().rail : this.getCurrentTheme().primary,
+          wasHardDrop ? 9 : 4,
+          'square',
+        );
+
+        if (this.player.landSlideBuffered || (this.player.downHeld && !landedPlatform.oneWay)) {
+          const src = this.player.landSlideBuffered ? this.player.landSlideSource : 'keyboard';
+          this.player.landSlideBuffered = false;
+          if (!landedPlatform.oneWay) {
+            this.enterSlide(src);
+          }
+        }
+      }
+    }
+  }
+
+  public getPlayerVisualRect(): Rect {
+    const w = this.player.sliding ? WORLD.PLAYER_SLIDE_W : WORLD.PLAYER_STAND_W;
+    const h = this.player.sliding ? WORLD.PLAYER_SLIDE_H : WORLD.PLAYER_STAND_H;
+    return {
+      x: this.player.x,
+      y: this.player.y - h,
+      w,
+      h,
+    };
+  }
+
+  public getPlayerHurtbox(): Rect {
+    return shrinkRect(this.getPlayerVisualRect(), WORLD.HITBOX_SHRINK);
+  }
+
+  public collectOrbReward(x: number, y: number): void {
+    this.runEnergy += 1;
+    this.comboCount += 1;
+    this.comboTimer = PHYSICS.COMBO_WINDOW;
+    this.comboMultiplier = Math.min(
+      PHYSICS.MAX_COMBO_MULTIPLIER,
+      1 + Math.floor(this.comboCount / 4),
+    );
+
+    const gained = PHYSICS.ORB_SCORE_BONUS * this.comboMultiplier;
+    this.bonusScore += gained;
+    this.audio.playOrb(this.comboCount - 1);
+
+    const theme = this.getCurrentTheme();
+    this.spawnBurst(x, y, theme.orb, 7, 'square');
+    this.spawnFloatingText(
+      x,
+      y - 10,
+      this.comboMultiplier > 1 ? `+${gained} x${this.comboMultiplier}` : `+${gained}`,
+      theme.orb,
+      this.comboMultiplier > 1 ? 1.08 : 0.95,
+    );
+
+    // Every 10 energy orbs grants Neon Shield (+100) or Overcharge (+200 if shield already up)
+    this.shieldCharge += 1;
+    if (this.shieldCharge >= PHYSICS.SHIELD_CHARGE_COST) {
+      this.shieldCharge = 0;
+      this.audio.playReward();
+      const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
+      const py = this.player.y - WORLD.PLAYER_STAND_H - 12;
+
+      if (!this.shieldActive) {
+        this.shieldTimer = PHYSICS.SHIELD_DURATION;
+        this.bonusScore += PHYSICS.SHIELD_BONUS_SCORE;
+        this.spawnBurst(px, this.player.y - 26, theme.primary, 16, 'square');
+        this.particles.push({
+          x: px,
+          y: this.player.y - 26,
+          vx: 0,
+          vy: 0,
+          size: 16,
+          color: theme.primary,
+          alpha: 1,
+          life: 0.36,
+          maxLife: 0.36,
+          shape: 'ring',
+          rotation: 0,
+          vRot: 0,
+        });
+        this.spawnFloatingText(px, py, `SHIELD ${PHYSICS.SHIELD_DURATION}s +${PHYSICS.SHIELD_BONUS_SCORE}`, theme.primary, 1.25);
+      } else {
+        this.shieldTimer = PHYSICS.SHIELD_DURATION;
+        this.bonusScore += PHYSICS.OVERCHARGE_BONUS_SCORE;
+        this.spawnBurst(px, this.player.y - 26, theme.orb, 18, 'square');
+        this.spawnFloatingText(px, py, `SHIELD MAX +${PHYSICS.OVERCHARGE_BONUS_SCORE}`, theme.orb, 1.3);
+      }
+    }
+  }
+
+  private checkOrbPickups(): void {
+    const pBox = this.getPlayerVisualRect();
+    const pickupBox: Rect = {
+      x: pBox.x - 10,
+      y: pBox.y - 10,
+      w: pBox.w + 20,
+      h: pBox.h + 20,
+    };
+
+    for (const o of this.orbs) {
+      if (o.collected) continue;
+      const orbRect: Rect = {
+        x: o.x - o.radius,
+        y: o.y - o.radius,
+        w: o.radius * 2,
+        h: o.radius * 2,
+      };
+      if (rectsOverlap(pickupBox, orbRect)) {
+        o.collected = true;
+        this.collectOrbReward(o.x, o.y);
+      }
+    }
+  }
+
+  private findCollidingHazard(): Hazard | null {
+    if (this.invulnTimer > 0) return null;
+    const hurtbox = this.getPlayerHurtbox();
+    for (const h of this.hazards) {
+      const hazardBox = shrinkRect({ x: h.x, y: h.y, w: h.w, h: h.h }, WORLD.HITBOX_SHRINK);
+      if (rectsOverlap(hurtbox, hazardBox)) {
+        return h;
+      }
+    }
+    return null;
+  }
+
+  private consumeShieldOnHit(hazard: Hazard): void {
+    this.shieldTimer = 0;
+    this.invulnTimer = PHYSICS.SHIELD_INVULN_DURATION;
+    this.shakeTimer = 0.2;
+    this.shakeIntensity = 7;
+    this.audio.playShieldBreak();
+
+    // Blast the collided hazard out of existence!
+    const hx = hazard.x + hazard.w / 2;
+    const hy = hazard.y + hazard.h / 2;
+    this.hazards = this.hazards.filter((item) => item.id !== hazard.id);
+
+    const theme = this.getCurrentTheme();
+    this.spawnBurst(hx, hy, theme.hazard, 16, 'shard');
+    this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, theme.primary, 12, 'square');
+    this.particles.push({
+      x: this.player.x + WORLD.PLAYER_STAND_W / 2,
+      y: this.player.y - 26,
+      vx: 0,
+      vy: 0,
+      size: 18,
+      color: theme.primary,
+      alpha: 1,
+      life: 0.32,
+      maxLife: 0.32,
+      shape: 'ring',
+      rotation: 0,
+      vRot: 0,
+    });
+    this.spawnFloatingText(
+      this.player.x + WORLD.PLAYER_STAND_W / 2,
+      this.player.y - WORLD.PLAYER_STAND_H - 14,
+      'SHIELD SAVED!',
+      theme.primary,
+      1.2,
+    );
+    this.syncHud(true);
+  }
+
+  private triggerGameOver(): void {
+    this.state = 'GAME_OVER';
+    this.hitstopTimer = PHYSICS.HITSTOP_DURATION;
+    this.shakeTimer = PHYSICS.SHAKE_DURATION;
+    this.shakeIntensity = 11;
+    this.restartCooldown = PHYSICS.RESTART_COOLDOWN;
+    this.player.jumpHeld = false;
+    this.player.downHeld = false;
+
+    const pBox = this.getPlayerVisualRect();
+    const cx = pBox.x + pBox.w / 2;
+    const cy = Math.min(WORLD.ABYSS_DEATH_Y - 24, pBox.y + pBox.h / 2);
+    const theme = this.getCurrentTheme();
+    this.spawnBurst(cx, cy, theme.player, 18, 'shard');
+    this.spawnBurst(cx, cy, theme.hazard, 12, 'shard');
+    this.particles.push({
+      x: cx,
+      y: cy,
+      vx: 0,
+      vy: 0,
+      size: 12,
+      color: theme.hazard,
+      alpha: 1,
+      life: 0.34,
+      maxLife: 0.34,
+      shape: 'ring',
+      rotation: 0,
+      vRot: 0,
+    });
+
+    this.audio.playCrash();
+
+    const finalScore = this.getScore();
+    const isNewBest = finalScore > this.save.bestScore;
+    const nextBest = Math.max(this.save.bestScore, finalScore);
+    const nextTotalEnergy = this.save.totalEnergy + this.runEnergy;
+
+    this.save = {
+      ...this.save,
+      bestScore: nextBest,
+      totalEnergy: nextTotalEnergy,
+    };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
+
+    const summary: RunSummary = {
+      score: finalScore,
+      energy: this.runEnergy,
+      bestScore: nextBest,
+      totalEnergy: nextTotalEnergy,
+      isNewBest,
+    };
+    this.hooks.onStateChange('GAME_OVER', summary);
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0.85,
+      maxLife: 0.85,
+      scale,
+    });
+  }
+
+  private spawnBurst(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    shape: 'square' | 'shard',
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = shape === 'shard' ? 140 + Math.random() * 340 : 60 + Math.random() * 160;
+      const maxLife = shape === 'shard' ? 0.38 + Math.random() * 0.32 : 0.22 + Math.random() * 0.18;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - (shape === 'shard' ? 90 : 35),
+        size: shape === 'shard' ? 5 + Math.random() * 6 : 3 + Math.random() * 3.5,
+        color,
+        alpha: 1,
+        life: maxLife,
+        maxLife,
+        shape,
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+      });
+    }
+  }
+
+  private updateParticles(dt: number, scrollDx = 0): void {
+    for (const pt of this.particles) {
+      pt.life -= dt;
+      if (pt.shape === 'ring') {
+        pt.size += dt * 320;
+        pt.alpha = Math.max(0, pt.life / pt.maxLife);
+      } else {
+        pt.x += pt.vx * dt - scrollDx;
+        pt.y += pt.vy * dt;
+        pt.vy += 680 * dt;
+        pt.rotation += pt.vRot * dt;
+        pt.alpha = Math.max(0, pt.life / pt.maxLife);
+      }
+    }
+    this.particles = this.particles.filter((pt) => pt.life > 0);
+  }
+
+  private updateAfterimages(dt: number, scrollDx = 0): void {
+    for (const img of this.afterimages) {
+      img.x -= scrollDx;
+      img.alpha -= dt * 2.1;
+    }
+    this.afterimages = this.afterimages.filter((img) => img.alpha > 0.02);
+  }
+
+  private updateFloatingTexts(dt: number): void {
+    for (const ft of this.floatingTexts) {
+      ft.life -= dt;
+      ft.y -= dt * 42;
+    }
+    this.floatingTexts = this.floatingTexts.filter((ft) => ft.life > 0);
+  }
+
+  private syncHud(force: boolean): void {
+    const score = this.getScore();
+    const shieldTenths = Math.ceil(this.shieldTimer * 10);
+    const tier = this.getCurrentTheme();
+    const key = `${score}|${this.runEnergy}|${this.shieldCharge}|${shieldTenths}|${this.comboMultiplier}|${tier.level}`;
+    if (force || key !== this.lastHudKey) {
+      this.lastHudKey = key;
+      this.hooks.onHudUpdate({
+        score,
+        energy: this.runEnergy,
+        bestScore: Math.max(this.save.bestScore, score),
+        shieldCharge: this.shieldCharge,
+        shieldActive: this.shieldActive,
+        shieldTimer: this.shieldTimer,
+        comboMultiplier: this.comboMultiplier,
+        difficultyTag: tier.tag,
+        difficultyColor: tier.primary,
+      });
+    }
+  }
+}
