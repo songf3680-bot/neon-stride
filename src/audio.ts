@@ -189,14 +189,14 @@ export class SynthAudio {
   ): void {
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(700 + this.bgmTierIndex * 180, time);
-    filter.frequency.linearRampToValueAtTime(1450 + this.bgmTierIndex * 220, time + barDur * 0.45);
-    filter.frequency.linearRampToValueAtTime(620 + this.bgmTierIndex * 120, time + barDur * 0.96);
+    filter.frequency.setValueAtTime(580 + this.bgmTierIndex * 140, time);
+    filter.frequency.linearRampToValueAtTime(1080 + this.bgmTierIndex * 180, time + barDur * 0.45);
+    filter.frequency.linearRampToValueAtTime(520 + this.bgmTierIndex * 100, time + barDur * 0.96);
 
     const padGain = ctx.createGain();
     padGain.gain.setValueAtTime(0.001, time);
-    padGain.gain.linearRampToValueAtTime(0.115, time + barDur * 0.18);
-    padGain.gain.setValueAtTime(0.1, time + barDur * 0.72);
+    padGain.gain.linearRampToValueAtTime(0.042, time + barDur * 0.22);
+    padGain.gain.setValueAtTime(0.036, time + barDur * 0.72);
     padGain.gain.exponentialRampToValueAtTime(0.001, time + barDur * 0.98);
 
     filter.connect(padGain);
