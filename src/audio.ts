@@ -97,7 +97,7 @@ export class SynthAudio {
       this.bgmFilter.frequency.value = this.bgmMode === 'menu' ? 680 : 16000;
 
       this.bgmBus = this.ctx.createGain();
-      this.bgmBus.gain.value = this.bgmMode === 'menu' ? 0.21 : 0.28;
+      this.bgmBus.gain.value = this.bgmMode === 'menu' ? 0.19 : 0.23;
 
       this.bgmFilter.connect(this.bgmBus);
       this.bgmBus.connect(this.ctx.destination);
@@ -172,7 +172,7 @@ export class SynthAudio {
     if (!this.ctx || !this.bgmFilter || !this.bgmBus) return;
     const now = this.ctx.currentTime;
     const targetFreq = this.bgmMode === 'menu' ? 680 : 16000;
-    const targetGain = this.bgmMode === 'menu' ? 0.21 : 0.28;
+    const targetGain = this.bgmMode === 'menu' ? 0.19 : 0.23;
 
     this.bgmFilter.frequency.cancelScheduledValues(now);
     this.bgmBus.gain.cancelScheduledValues(now);
@@ -434,51 +434,65 @@ export class SynthAudio {
     return PROGRESSION[this.bgmCurrentBar % PROGRESSION.length];
   }
 
-  /** Jump plays a sparkling rising chord-tone synth pluck that fits the active bar harmony. */
+  /** Jump plays a front-row 3-note rising synth lead phrase locked to the active bar's chord. */
   public playJump(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const harmony = this.getActiveHarmony();
-    const idxA = (this.jumpPhraseIndex % 3) + 1;
-    const idxB = Math.min(harmony.arp.length - 1, idxA + 1);
+    const baseIdx = this.jumpPhraseIndex % 3;
     this.jumpPhraseIndex = (this.jumpPhraseIndex + 1) % 6;
 
-    const note1 = harmony.arp[idxA] * 2;
-    const note2 = harmony.arp[idxB] * 2;
+    const note1 = harmony.arp[baseIdx] * 2;
+    const note2 = harmony.arp[Math.min(harmony.arp.length - 1, baseIdx + 1)] * 2;
+    const note3 = harmony.arp[Math.min(harmony.arp.length - 1, baseIdx + 2)] * 2;
 
-    const osc = ctx.createOscillator();
-    const shimmer = ctx.createOscillator();
+    const leadA = ctx.createOscillator();
+    const leadB = ctx.createOscillator();
+    const bell = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    osc.type = 'triangle';
-    shimmer.type = 'sine';
-    osc.frequency.setValueAtTime(note1, now);
-    osc.frequency.setValueAtTime(note2, now + 0.048);
-    shimmer.frequency.setValueAtTime(note1 * 1.5, now);
-    shimmer.frequency.setValueAtTime(note2 * 2, now + 0.048);
+    leadA.type = 'sawtooth';
+    leadB.type = 'triangle';
+    bell.type = 'sine';
+
+    leadA.frequency.setValueAtTime(note1, now);
+    leadA.frequency.setValueAtTime(note2, now + 0.042);
+    leadA.frequency.setValueAtTime(note3, now + 0.088);
+
+    leadB.frequency.setValueAtTime(note1, now);
+    leadB.frequency.setValueAtTime(note2, now + 0.042);
+    leadB.frequency.setValueAtTime(note3, now + 0.088);
+    leadB.detune.setValueAtTime(9, now);
+
+    bell.frequency.setValueAtTime(note3 * 2, now + 0.088);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(3200, now);
-    filter.frequency.exponentialRampToValueAtTime(1200, now + 0.18);
+    filter.Q.setValueAtTime(2.6, now);
+    filter.frequency.setValueAtTime(4800, now);
+    filter.frequency.exponentialRampToValueAtTime(1600, now + 0.26);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.13, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.012);
+    gain.gain.setValueAtTime(0.2, now + 0.11);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
-    osc.connect(filter);
-    shimmer.connect(filter);
+    leadA.connect(filter);
+    leadB.connect(filter);
+    bell.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
-    osc.start(now);
-    shimmer.start(now);
-    osc.stop(now + 0.2);
-    shimmer.stop(now + 0.2);
+    leadA.start(now);
+    leadB.start(now);
+    bell.start(now + 0.088);
+    leadA.stop(now + 0.29);
+    leadB.stop(now + 0.29);
+    bell.stop(now + 0.29);
   }
 
-  /** Slide plays a silky DJ-style filtered synth bass-chord sweep rooted on the current bar's bass. */
+  /** Slide plays a fat, front-row resonant Synthwave bass-chord filter drop rooted on the current bar. */
   public playSlide(): void {
     const ctx = this.getContext();
     if (!ctx) return;
@@ -486,61 +500,87 @@ export class SynthAudio {
     const harmony = this.getActiveHarmony();
     const root = harmony.bass;
 
-    const osc = ctx.createOscillator();
+    const bassSaw = ctx.createOscillator();
+    const sub = ctx.createOscillator();
     const fifth = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    osc.type = 'sawtooth';
-    fifth.type = 'triangle';
-    osc.frequency.setValueAtTime(root * 2, now);
-    osc.frequency.exponentialRampToValueAtTime(root, now + 0.16);
-    fifth.frequency.setValueAtTime(root * 3, now);
-    fifth.frequency.exponentialRampToValueAtTime(root * 1.5, now + 0.16);
+    bassSaw.type = 'sawtooth';
+    sub.type = 'triangle';
+    fifth.type = 'sawtooth';
+    fifth.detune.setValueAtTime(-8, now);
 
-    filter.type = 'bandpass';
-    filter.Q.setValueAtTime(2.8, now);
-    filter.frequency.setValueAtTime(1800, now);
-    filter.frequency.exponentialRampToValueAtTime(280, now + 0.17);
+    bassSaw.frequency.setValueAtTime(root * 2, now);
+    bassSaw.frequency.exponentialRampToValueAtTime(root, now + 0.24);
+    sub.frequency.setValueAtTime(root, now);
+    sub.frequency.exponentialRampToValueAtTime(root * 0.5, now + 0.24);
+    fifth.frequency.setValueAtTime(root * 3, now);
+    fifth.frequency.exponentialRampToValueAtTime(root * 1.5, now + 0.24);
+
+    filter.type = 'lowpass';
+    filter.Q.setValueAtTime(3.6, now);
+    filter.frequency.setValueAtTime(2800, now);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.26);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.13, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.015);
+    gain.gain.setValueAtTime(0.19, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
 
-    osc.connect(filter);
+    bassSaw.connect(filter);
+    sub.connect(filter);
     fifth.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
-    osc.start(now);
+    bassSaw.start(now);
+    sub.start(now);
     fifth.start(now);
-    osc.stop(now + 0.2);
-    fifth.stop(now + 0.2);
+    bassSaw.stop(now + 0.31);
+    sub.stop(now + 0.31);
+    fifth.stop(now + 0.31);
   }
 
-  /** Drop-through / fast-fall plays a crisp descending two-note chord arpeggio. */
+  /** Drop-through / fast-fall plays a punchy descending 3-note chord arpeggio. */
   public playDropThrough(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
     const harmony = this.getActiveHarmony();
-    const highNote = harmony.arp[3] * 2;
-    const lowNote = harmony.arp[1];
+    const n1 = harmony.arp[4] * 2;
+    const n2 = harmony.arp[2] * 2;
+    const n3 = harmony.arp[0] * 2;
 
     const osc = ctx.createOscillator();
+    const sub = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(highNote, now);
-    osc.frequency.setValueAtTime(lowNote, now + 0.045);
+    osc.type = 'sawtooth';
+    sub.type = 'triangle';
+    osc.frequency.setValueAtTime(n1, now);
+    osc.frequency.setValueAtTime(n2, now + 0.038);
+    osc.frequency.setValueAtTime(n3, now + 0.078);
+    sub.frequency.setValueAtTime(n1 * 0.5, now);
+    sub.frequency.setValueAtTime(n2 * 0.5, now + 0.038);
+    sub.frequency.setValueAtTime(n3 * 0.5, now + 0.078);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(3400, now);
+    filter.frequency.exponentialRampToValueAtTime(900, now + 0.2);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.12, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    gain.gain.linearRampToValueAtTime(0.19, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
-    osc.connect(gain);
+    osc.connect(filter);
+    sub.connect(filter);
+    filter.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.17);
+    sub.start(now);
+    osc.stop(now + 0.23);
+    sub.stop(now + 0.23);
   }
 
   /** Landing adds a soft sub-kick pulse tuned to the current bar's root note. */
@@ -555,7 +595,7 @@ export class SynthAudio {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(root * 1.4, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(46, root * 0.5), now + 0.065);
-    gain.gain.setValueAtTime(0.095, now);
+    gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -563,27 +603,24 @@ export class SynthAudio {
     osc.stop(now + 0.075);
   }
 
-  /** Consecutive energy orbs climb musically up the current bar's exact chord arpeggio! */
+  /** Original crisp rising chirp for energy orb pickups. */
   public playOrb(comboStep: number): void {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const harmony = this.getActiveHarmony();
-    const idx = comboStep % harmony.arp.length;
-    const octave = comboStep >= harmony.arp.length ? 4 : 2;
-    const freq = harmony.arp[idx] * octave;
-
+    const clampedStep = Math.min(comboStep, 10);
+    const freq = 520 * Math.pow(1.075, clampedStep);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.09);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.15);
+    osc.stop(now + 0.12);
   }
 
   public playMilestone(): void {
