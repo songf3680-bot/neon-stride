@@ -28,8 +28,9 @@ export class NeonRenderer {
   }
 
   private computeMetrics(): ViewportMetrics {
-    const cssW = Math.max(320, window.innerWidth);
-    const cssH = Math.max(320, window.innerHeight);
+    const vv = window.visualViewport;
+    const cssW = Math.max(200, Math.round(vv ? vv.width : window.innerWidth));
+    const cssH = Math.max(200, Math.round(vv ? vv.height : window.innerHeight));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const scale = Math.min(cssW / WORLD.MIN_VIEW_WIDTH, cssH / WORLD.MIN_VIEW_HEIGHT);
     const viewW = cssW / scale;

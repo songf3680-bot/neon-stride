@@ -34,6 +34,8 @@ export interface PlayerState {
   jumpBufferSource: InputSource;
   jumpHeld: boolean;
   downHeld: boolean;
+  /** Allows keyboard early-release jump-cut; disabled for an in-flight jump if paused while holding Jump. */
+  allowJumpCut: boolean;
   lastJumpSource: InputSource;
   dropThroughTimer: number;
   dropThroughPlatformId: number | null;
@@ -141,6 +143,8 @@ export class NeonRunnerGame {
   private trailAccumulator = 0;
   private lastHudKey = '';
   private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
+  private heldStateProvider: (() => { jumpHeld: boolean; downHeld: boolean }) | null = null;
+  private jumpHeldAtPause = false;
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -149,6 +153,10 @@ export class NeonRunnerGame {
     this.player = this.createInitialPlayer();
     this.setupTitleDemoWorld();
     this.audio.startBgm(0, 'menu');
+  }
+
+  public setHeldStateProvider(provider: () => { jumpHeld: boolean; downHeld: boolean }): void {
+    this.heldStateProvider = provider;
   }
 
   private createInitialPlayer(): PlayerState {
@@ -166,6 +174,7 @@ export class NeonRunnerGame {
       jumpBufferSource: 'keyboard',
       jumpHeld: false,
       downHeld: false,
+      allowJumpCut: false,
       lastJumpSource: 'keyboard',
       dropThroughTimer: 0,
       dropThroughPlatformId: null,
@@ -198,18 +207,35 @@ export class NeonRunnerGame {
   }
 
   private setupTitleDemoWorld(): void {
+    this.chunks.reset();
     this.platforms = [];
     this.hazards = [];
     this.orbs = [];
     this.particles = [];
     this.afterimages = [];
     this.floatingTexts = [];
+    this.runTime = 0;
     this.worldScroll = 0;
+    this.distanceScore = 0;
+    this.bonusScore = 0;
+    this.runEnergy = 0;
     this.speed = PHYSICS.BASE_SPEED * 0.85;
     this.themeIndex = 0;
+    this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
+    this.tierFlashTimer = 0;
     this.shieldTimer = 0;
     this.shieldCharge = 0;
     this.invulnTimer = 0;
+    this.comboCount = 0;
+    this.comboMultiplier = 1;
+    this.comboTimer = 0;
+    this.hitstopTimer = 0;
+    this.shakeTimer = 0;
+    this.shakeIntensity = 0;
+    this.restartCooldown = 0;
+    this.trailAccumulator = 0;
+    this.lastHudKey = '';
+    this.jumpHeldAtPause = false;
     this.player = this.createInitialPlayer();
 
     this.platforms.push({
@@ -236,6 +262,7 @@ export class NeonRunnerGame {
   }
 
   public goToTitle(): void {
+    this.audio.setSlideModulation(false);
     this.audio.setBgmTier(0);
     this.audio.setBgmMode('menu');
     this.audio.playUiClick();
@@ -245,23 +272,53 @@ export class NeonRunnerGame {
     this.hooks.onSaveChange(this.save);
   }
 
+  public pause(): void {
+    if (this.state !== 'PLAYING') return;
+    this.jumpHeldAtPause = this.player.jumpHeld;
+    this.audio.setBgmMode('menu');
+    this.audio.playUiClick();
+    this.state = 'PAUSED';
+    this.player.jumpHeld = false;
+    this.player.downHeld = false;
+    this.hooks.onStateChange('PAUSED');
+  }
+
+  public resume(): void {
+    if (this.state !== 'PAUSED') return;
+    this.audio.playUiClick();
+    this.state = 'PLAYING';
+
+    // Re-sync actual held input state on resume so held keys stay active and paused jumps aren't cut short.
+    const liveHeld = this.heldStateProvider?.();
+    if (liveHeld) {
+      this.player.jumpHeld = liveHeld.jumpHeld;
+      this.player.downHeld = liveHeld.downHeld;
+    } else {
+      this.player.jumpHeld = this.jumpHeldAtPause;
+    }
+
+    if (this.jumpHeldAtPause && !this.player.jumpHeld && !this.player.grounded && this.player.vy < 0) {
+      // User was holding full-jump before pause and released key while paused (e.g. to click Resume):
+      // preserve the remaining jump arc instead of abruptly applying jump-cut gravity on frame 1.
+      this.player.allowJumpCut = false;
+    }
+    this.jumpHeldAtPause = false;
+
+    this.audio.setBgmMode('playing');
+    this.audio.setSlideModulation(this.player.sliding);
+    this.hooks.onStateChange('PLAYING');
+  }
+
   public togglePause(): void {
     if (this.state === 'PLAYING') {
-      this.audio.setBgmMode('menu');
-      this.audio.playUiClick();
-      this.state = 'PAUSED';
-      this.player.jumpHeld = false;
-      this.player.downHeld = false;
-      this.hooks.onStateChange('PAUSED');
+      this.pause();
     } else if (this.state === 'PAUSED') {
-      this.audio.playUiClick();
-      this.state = 'PLAYING';
-      this.audio.setBgmMode('playing');
-      this.hooks.onStateChange('PLAYING');
+      this.resume();
     }
   }
 
   private resetRunState(): void {
+    this.chunks.reset();
     this.runTime = 0;
     this.speed = PHYSICS.BASE_SPEED;
     this.worldScroll = 0;
@@ -283,7 +340,9 @@ export class NeonRunnerGame {
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
     this.restartCooldown = 0;
+    this.trailAccumulator = 0;
     this.lastHudKey = '';
+    this.jumpHeldAtPause = false;
 
     this.player = this.createInitialPlayer();
     this.platforms = [];
@@ -426,6 +485,7 @@ export class NeonRunnerGame {
     this.player.landSlideBuffered = false;
     this.player.vy = PHYSICS.JUMP_VELOCITY;
     this.player.lastJumpSource = this.player.jumpBufferSource;
+    this.player.allowJumpCut = this.player.jumpBufferSource === 'keyboard';
     this.player.squashX = 0.78;
     this.player.squashY = 1.28;
 
@@ -437,21 +497,27 @@ export class NeonRunnerGame {
   // --- Frame update ---
 
   public update(rawDt: number): void {
-    const dt = Math.min(rawDt, 0.05);
-    this.elapsedTime += dt;
-
+    // Strictly freeze all game time, hazard oscillation, and animation timers while paused.
     if (this.state === 'PAUSED') return;
+
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
+    this.elapsedTime += dt;
 
     if (this.state === 'TITLE') {
       this.updateTitleDemo(dt);
       return;
     }
 
-    if (this.shakeTimer > 0) {
-      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-    }
-
     if (this.state === 'GAME_OVER') {
+      // Honor impact hitstop freeze before releasing full shatter explosion and restart countdown.
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+        this.updateParticles(dt * 0.25);
+        return;
+      }
+      if (this.shakeTimer > 0) {
+        this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      }
       if (this.restartCooldown > 0) {
         this.restartCooldown = Math.max(0, this.restartCooldown - dt);
       }
@@ -461,10 +527,8 @@ export class NeonRunnerGame {
       return;
     }
 
-    if (this.hitstopTimer > 0) {
-      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
-      this.updateParticles(dt * 0.35);
-      return;
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     }
 
     this.updatePlaying(dt);
@@ -551,6 +615,7 @@ export class NeonRunnerGame {
     if (!this.player.grounded) {
       let gravityScale = 1;
       if (
+        this.player.allowJumpCut &&
         this.player.lastJumpSource === 'keyboard' &&
         !this.player.jumpHeld &&
         this.player.vy < -180

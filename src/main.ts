@@ -60,13 +60,20 @@ function updateSaveUI(save: SaveData): void {
 }
 
 let toastTimer: number | null = null;
+function hideMilestoneToast(): void {
+  if (toastTimer !== null) {
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  milestoneToast.classList.add('hidden');
+}
+
 function showMilestoneToast(title: string, color: string): void {
   milestoneToast.textContent = title;
   milestoneToast.style.borderColor = color;
   milestoneToast.style.color = color;
   milestoneToast.style.boxShadow = `0 0 24px ${color}66`;
   milestoneToast.classList.remove('hidden');
-  // Restart CSS animation cleanly
   milestoneToast.style.animation = 'none';
   void milestoneToast.offsetWidth;
   milestoneToast.style.animation = '';
@@ -74,14 +81,38 @@ function showMilestoneToast(title: string, color: string): void {
   if (toastTimer !== null) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     milestoneToast.classList.add('hidden');
+    toastTimer = null;
   }, 1900);
 }
 
+function blurFocusedButton(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLButtonElement) {
+    active.blur();
+  }
+}
+
+let previousScreenState: GameState = 'TITLE';
 function syncScreens(state: GameState, summary?: RunSummary): void {
   screenTitle.classList.toggle('hidden', state !== 'TITLE');
   screenPause.classList.toggle('hidden', state !== 'PAUSED');
   screenGameOver.classList.toggle('hidden', state !== 'GAME_OVER');
   hud.classList.toggle('hidden', state === 'TITLE');
+
+  // Clear stale milestone banners when returning to menu, dying, or starting a fresh run.
+  if (state === 'TITLE' || state === 'GAME_OVER' || (state === 'PLAYING' && previousScreenState !== 'PAUSED')) {
+    hideMilestoneToast();
+  }
+
+  // When entering gameplay, release focus from menu/HUD buttons so Space immediately jumps.
+  if (state === 'PLAYING') {
+    blurFocusedButton();
+  }
+
+  // Reset overlay scroll position to top whenever a menu becomes visible.
+  if (state === 'TITLE') screenTitle.scrollTop = 0;
+  if (state === 'PAUSED') screenPause.scrollTop = 0;
+  if (state === 'GAME_OVER') screenGameOver.scrollTop = 0;
 
   if (state === 'GAME_OVER' && summary) {
     goNewBest.classList.toggle('hidden', !summary.isNewBest);
@@ -90,6 +121,8 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
     goBest.textContent = formatScore(summary.bestScore);
     goTotalEnergy.textContent = String(summary.totalEnergy);
   }
+
+  previousScreenState = state;
 }
 
 const renderer = new NeonRenderer(canvas);
@@ -145,12 +178,16 @@ function handleResize(): void {
 handleResize();
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', handleResize);
+window.visualViewport?.addEventListener('resize', handleResize);
 
 // Auto-pause and suspend audio cleanly when switching browser tabs.
 document.addEventListener('visibilitychange', () => {
   game.audio.setTabHidden(document.hidden);
   if (document.hidden && game.state === 'PLAYING') {
-    game.togglePause();
+    game.pause();
+  }
+  if (!document.hidden) {
+    lastTime = performance.now();
   }
 });
 
@@ -163,7 +200,7 @@ window.addEventListener('touchstart', unlockMenuAudio, { once: true, passive: tr
 window.addEventListener('keydown', unlockMenuAudio, { once: true });
 
 // Unified keyboard & mobile swipe controller
-new InputController(appRoot, {
+const input = new InputController(appRoot, {
   onJumpPress: (source) => game.onJumpPress(source),
   onJumpRelease: () => game.onJumpRelease(),
   onDownPress: (source) => game.onDownPress(source),
@@ -171,13 +208,24 @@ new InputController(appRoot, {
   onPauseToggle: () => game.togglePause(),
   onQuickConfirm: () => game.onQuickConfirm(),
 });
+game.setHeldStateProvider(() => input.getHeldState());
 
 // Menu & HUD buttons
 btnStart.addEventListener('click', () => game.startRun());
-btnTitleMute.addEventListener('click', () => game.toggleMute());
-btnHudMute.addEventListener('click', () => game.toggleMute());
-btnHudPause.addEventListener('click', () => game.togglePause());
-btnResume.addEventListener('click', () => game.togglePause());
+btnTitleMute.addEventListener('click', (e) => {
+  game.toggleMute();
+  // Blur only on pointer clicks (e.detail > 0) so keyboard Tab/Space accessibility stays intact.
+  if (e.detail > 0) btnTitleMute.blur();
+});
+btnHudMute.addEventListener('click', (e) => {
+  game.toggleMute();
+  if (e.detail > 0) btnHudMute.blur();
+});
+btnHudPause.addEventListener('click', (e) => {
+  game.togglePause();
+  if (e.detail > 0) btnHudPause.blur();
+});
+btnResume.addEventListener('click', () => game.resume());
 btnPauseRestart.addEventListener('click', () => game.startRun());
 btnPauseMenu.addEventListener('click', () => game.goToTitle());
 btnRestart.addEventListener('click', () => game.startRun());

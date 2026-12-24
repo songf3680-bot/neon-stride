@@ -1,5 +1,10 @@
 import type { InputSource } from './types.ts';
 
+export interface HeldInputState {
+  jumpHeld: boolean;
+  downHeld: boolean;
+}
+
 export interface InputCallbacks {
   onJumpPress: (source: InputSource) => void;
   onJumpRelease: () => void;
@@ -11,12 +16,14 @@ export interface InputCallbacks {
 
 const SWIPE_THRESHOLD_PX = 22;
 const TAP_MAX_MOVE_PX = 14;
+const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
+const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
 
 export class InputController {
   private readonly target: HTMLElement;
   private readonly callbacks: InputCallbacks;
-  private jumpKeyDown = false;
-  private downKeyDown = false;
+  private readonly pressedJumpKeys = new Set<string>();
+  private readonly pressedDownKeys = new Set<string>();
 
   private touchActive = false;
   private touchId: number | null = null;
@@ -33,10 +40,18 @@ export class InputController {
     this.bind();
   }
 
+  public getHeldState(): HeldInputState {
+    return {
+      jumpHeld: this.pressedJumpKeys.size > 0,
+      downHeld: this.pressedDownKeys.size > 0 || this.touchDownHeld,
+    };
+  }
+
   private bind(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.target.addEventListener('touchstart', this.handleTouchStart, { passive: false });
     this.target.addEventListener('touchmove', this.handleTouchMove, { passive: false });
@@ -48,6 +63,7 @@ export class InputController {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.target.removeEventListener('touchstart', this.handleTouchStart);
     this.target.removeEventListener('touchmove', this.handleTouchMove);
@@ -56,27 +72,55 @@ export class InputController {
   }
 
   private isInteractiveElement(el: EventTarget | null): boolean {
-    if (!(el instanceof HTMLElement)) return false;
+    if (typeof HTMLElement === 'undefined' || !(el instanceof HTMLElement)) return false;
     return Boolean(el.closest('button, a, input, select, textarea'));
+  }
+
+  /** Allow native touch scrolling inside visible scrollable menu overlays on short landscape viewports. */
+  private isScrollableOverlayTarget(el: EventTarget | null): boolean {
+    if (typeof HTMLElement === 'undefined' || !(el instanceof HTMLElement)) return false;
+    const overlay = el.closest('.overlay');
+    if (!overlay || overlay.classList.contains('hidden')) return false;
+    return overlay.scrollHeight > overlay.clientHeight + 2;
+  }
+
+  public releaseAllInputs(): void {
+    if (this.pressedJumpKeys.size > 0) {
+      this.pressedJumpKeys.clear();
+      this.callbacks.onJumpRelease();
+    }
+    if (this.pressedDownKeys.size > 0 || this.touchDownHeld) {
+      this.pressedDownKeys.clear();
+      this.touchDownHeld = false;
+      this.callbacks.onDownRelease();
+    }
+    this.touchActive = false;
+    this.touchId = null;
+    this.swipedInGesture = false;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     const code = e.code;
-    if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
-      // Avoid hijacking Space when user explicitly focuses a button other than quick-start.
+
+    if (JUMP_KEYS.has(code)) {
+      // Preserve keyboard accessibility when a button/control explicitly holds focus.
       if (code === 'Space' && this.isInteractiveElement(e.target)) return;
       e.preventDefault();
-      if (!this.jumpKeyDown) {
-        this.jumpKeyDown = true;
+      if (e.repeat) return;
+      const wasEmpty = this.pressedJumpKeys.size === 0;
+      this.pressedJumpKeys.add(code);
+      if (wasEmpty) {
         this.callbacks.onJumpPress('keyboard');
       }
       return;
     }
 
-    if (code === 'ArrowDown' || code === 'KeyS') {
+    if (DOWN_KEYS.has(code)) {
       e.preventDefault();
-      if (!this.downKeyDown) {
-        this.downKeyDown = true;
+      if (e.repeat) return;
+      const wasEmpty = this.pressedDownKeys.size === 0;
+      this.pressedDownKeys.add(code);
+      if (wasEmpty) {
         this.callbacks.onDownPress('keyboard');
       }
       return;
@@ -84,45 +128,49 @@ export class InputController {
 
     if (code === 'Escape' || code === 'KeyP') {
       e.preventDefault();
+      if (e.repeat) return;
       this.callbacks.onPauseToggle();
       return;
     }
 
     if (code === 'Enter' && !this.isInteractiveElement(e.target)) {
       e.preventDefault();
+      if (e.repeat) return;
       this.callbacks.onQuickConfirm();
     }
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
     const code = e.code;
-    if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
-      this.jumpKeyDown = false;
-      this.callbacks.onJumpRelease();
-    } else if (code === 'ArrowDown' || code === 'KeyS') {
-      this.downKeyDown = false;
-      this.callbacks.onDownRelease();
+    if (JUMP_KEYS.has(code)) {
+      if (this.pressedJumpKeys.delete(code) && this.pressedJumpKeys.size === 0) {
+        this.callbacks.onJumpRelease();
+      }
+    } else if (DOWN_KEYS.has(code)) {
+      if (this.pressedDownKeys.delete(code) && this.pressedDownKeys.size === 0 && !this.touchDownHeld) {
+        this.callbacks.onDownRelease();
+      }
     }
   };
 
   private handleBlur = (): void => {
-    if (this.jumpKeyDown) {
-      this.jumpKeyDown = false;
-      this.callbacks.onJumpRelease();
+    this.releaseAllInputs();
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.releaseAllInputs();
     }
-    if (this.downKeyDown || this.touchDownHeld) {
-      this.downKeyDown = false;
-      this.touchDownHeld = false;
-      this.callbacks.onDownRelease();
-    }
-    this.touchActive = false;
-    this.touchId = null;
   };
 
   private handleTouchStart = (e: TouchEvent): void => {
     if (this.isInteractiveElement(e.target)) return;
+    if (this.isScrollableOverlayTarget(e.target)) return;
     if (e.changedTouches.length === 0) return;
     e.preventDefault();
+
+    // Ignore secondary fingers while a primary touch gesture is already active.
+    if (this.touchActive && this.touchId !== null) return;
 
     const t = e.changedTouches[0];
     this.touchActive = true;
@@ -150,7 +198,9 @@ export class InputController {
       if (dy < 0) {
         if (this.touchDownHeld) {
           this.touchDownHeld = false;
-          this.callbacks.onDownRelease();
+          if (this.pressedDownKeys.size === 0) {
+            this.callbacks.onDownRelease();
+          }
         }
         this.callbacks.onJumpPress('touch');
       } else {
@@ -170,7 +220,9 @@ export class InputController {
 
     if (this.touchDownHeld) {
       this.touchDownHeld = false;
-      this.callbacks.onDownRelease();
+      if (this.pressedDownKeys.size === 0) {
+        this.callbacks.onDownRelease();
+      }
     }
 
     if (!this.swipedInGesture) {
@@ -182,14 +234,22 @@ export class InputController {
 
     this.touchActive = false;
     this.touchId = null;
+    this.swipedInGesture = false;
   };
 
-  private handleTouchCancel = (): void => {
+  private handleTouchCancel = (e: TouchEvent): void => {
+    if (!this.touchActive || this.touchId === null) return;
+    const matched = Array.from(e.changedTouches).some((item) => item.identifier === this.touchId);
+    if (!matched) return;
+
     if (this.touchDownHeld) {
       this.touchDownHeld = false;
-      this.callbacks.onDownRelease();
+      if (this.pressedDownKeys.size === 0) {
+        this.callbacks.onDownRelease();
+      }
     }
     this.touchActive = false;
     this.touchId = null;
+    this.swipedInGesture = false;
   };
 }

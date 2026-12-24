@@ -67,9 +67,15 @@ export class SynthAudio {
     this.muted = muted;
     if (this.muted) {
       this.pauseBgmLoop();
-    } else if (this.bgmWanted) {
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      }
+    } else {
       this.unlock();
-      this.resumeBgmLoop();
+      if (this.bgmWanted && !this.tabHidden) {
+        this.applyBgmMix(true);
+        this.resumeBgmLoop();
+      }
     }
   }
 
@@ -77,10 +83,14 @@ export class SynthAudio {
     this.muted = !this.muted;
     if (this.muted) {
       this.pauseBgmLoop();
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      }
     } else {
       this.unlock();
       this.playUiClick();
-      if (this.bgmWanted) {
+      if (this.bgmWanted && !this.tabHidden) {
+        this.applyBgmMix(true);
         this.resumeBgmLoop();
       }
     }
@@ -96,13 +106,11 @@ export class SynthAudio {
       this.ctx = new AudioCtx();
       this.bgmFilter = this.ctx.createBiquadFilter();
       this.bgmFilter.type = 'lowpass';
-      this.bgmFilter.frequency.value = this.bgmMode === 'menu' ? 680 : 16000;
 
       this.bgmBus = this.ctx.createGain();
-      this.bgmBus.gain.value = this.bgmMode === 'menu' ? 0.16 : 0.21;
-
       this.bgmFilter.connect(this.bgmBus);
       this.bgmBus.connect(this.ctx.destination);
+      this.applyBgmMix(true);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().then(() => {
@@ -112,6 +120,7 @@ export class SynthAudio {
         }
       });
     } else if (this.bgmWanted && !this.muted) {
+      this.applyBgmMix(true);
       this.resumeBgmLoop();
     }
   }
@@ -127,13 +136,25 @@ export class SynthAudio {
       if (this.ctx && this.ctx.state === 'suspended') {
         void this.ctx.resume().then(() => {
           if (this.bgmWanted && !this.muted && !this.tabHidden) {
+            this.applyBgmMix(true);
             this.resumeBgmLoop();
           }
         });
       } else if (this.bgmWanted) {
+        this.applyBgmMix(true);
         this.resumeBgmLoop();
       }
     }
+  }
+
+  public getDebugState(): { muted: boolean; mode: BgmMode; tier: number; slideMod: boolean; tabHidden: boolean } {
+    return {
+      muted: this.muted,
+      mode: this.bgmMode,
+      tier: this.bgmTierIndex,
+      slideMod: this.slideModActive,
+      tabHidden: this.tabHidden,
+    };
   }
 
   private getContext(): AudioContext | null {
