@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ChunkGenerator,
+  extractChunkTail,
   FULL_JUMP_AIR_TIME,
   MAX_JUMP_HEIGHT,
   nextTierSpeedForIndex,
   validateChunkReachability,
+  validateChunkSeam,
   validateChunkSequence,
+  validateDynamicAcceleratingSequence,
   verifyNoShieldPhysicsRoute,
   type GeneratedChunk,
 } from '../src/chunks.ts';
@@ -476,7 +479,7 @@ test('regression(chunks): all 8 patterns, safe fallback, cross-chunk seams, tier
       const report = validateChunkReachability(chunk, tier.speed, nextSpeed);
       assert.equal(report.ok, true, `Pattern ${pattern} failed at LV.${tier.level}: ${report.reason}`);
 
-      for (const fps of [30, 60, 120]) {
+      for (const fps of [30, 60, 90, 120]) {
         const dt = 1 / fps;
         const simCurr = verifyNoShieldPhysicsRoute(chunk.platforms, chunk.hazards, chunk.startX, chunk.endX, tier.speed, dt);
         assert.equal(simCurr.ok, true, `Pattern ${pattern} failed at LV.${tier.level} ${fps}fps: ${simCurr.reason}`);
@@ -509,6 +512,207 @@ test('regression(chunks): all 8 patterns, safe fallback, cross-chunk seams, tier
       if (nextSpeed > tier.speed) {
         const seqNext = validateChunkSequence(seq, nextSpeed, 1 / 60);
         assert.equal(seqNext.ok, true, `Seed ${seed} LV.${tier.level} tier-up seam failed: ${seqNext.reason}`);
+      }
+    }
+  }
+});
+
+test('regression(blur-visibility): blur->visibilitychange, visibilitychange->blur, and blur-only all preserve full jump without stuck keys', () => {
+  const doc = globalThis.document as unknown as { hidden: boolean };
+
+  const runJumpScenario = (
+    mode: 'normal_long' | 'normal_short' | 'blur_then_vis' | 'vis_then_blur' | 'blur_only',
+  ): { peakHeight: number; autoJumpedAfterLand: boolean; stuckHeld: boolean } => {
+    const target = new FakeEventTarget();
+    const game = new NeonRunnerGame({
+      onStateChange: () => {},
+      onHudUpdate: () => {},
+      onMilestone: () => {},
+      onSaveChange: () => {},
+    });
+    const controller = new InputController(target as unknown as HTMLElement, {
+      onJumpPress: (source) => game.onJumpPress(source),
+      onJumpRelease: (reason) => game.onJumpRelease(reason),
+      onDownPress: (source) => game.onDownPress(source),
+      onDownRelease: (reason) => game.onDownRelease(reason),
+      onPauseToggle: () => game.togglePause(),
+      onQuickConfirm: () => game.onQuickConfirm(),
+      onSystemInterrupt: () => {
+        if (game.state === 'PLAYING') game.pause();
+      },
+    });
+    game.setHeldStateProvider(() => controller.getHeldState());
+
+    game.startRun();
+    game.platforms = [{ id: 1, x: -200, y: WORLD.GROUND_Y, w: 30000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+    game.player.standingPlatformId = 1;
+    game.hazards = [];
+    game.orbs = [];
+
+    // Press Space to begin long jump
+    fakeWindowTarget.dispatch('keydown', { code: 'Space', repeat: false, target: null, preventDefault: () => {} });
+
+    let minY = game.player.y;
+    for (let frame = 0; frame < 45; frame++) {
+      if (frame === 4) {
+        if (mode === 'normal_short') {
+          fakeWindowTarget.dispatch('keyup', { code: 'Space', target: null, preventDefault: () => {} });
+        } else if (mode === 'blur_then_vis') {
+          fakeWindowTarget.dispatch('blur', {});
+          doc.hidden = true;
+          fakeDocumentTarget.dispatch('visibilitychange', {});
+          assert.equal(game.state, 'PAUSED');
+          doc.hidden = false;
+          fakeDocumentTarget.dispatch('visibilitychange', {});
+          game.resume();
+        } else if (mode === 'vis_then_blur') {
+          doc.hidden = true;
+          fakeDocumentTarget.dispatch('visibilitychange', {});
+          fakeWindowTarget.dispatch('blur', {});
+          assert.equal(game.state, 'PAUSED');
+          doc.hidden = false;
+          fakeDocumentTarget.dispatch('visibilitychange', {});
+          game.resume();
+        } else if (mode === 'blur_only') {
+          fakeWindowTarget.dispatch('blur', {});
+          assert.equal(game.state, 'PAUSED');
+          game.resume();
+        }
+      }
+      game.update(1 / 60);
+      minY = Math.min(minY, game.player.y);
+      if (frame > 6 && game.player.grounded) break;
+    }
+
+    // Step 5 more frames after landing to ensure no spurious auto-jump fires
+    let autoJumpedAfterLand = false;
+    for (let i = 0; i < 5; i++) {
+      game.update(1 / 60);
+      if (!game.player.grounded) autoJumpedAfterLand = true;
+    }
+
+    const stuckHeld = controller.getHeldState().jumpHeld || controller.getHeldState().downHeld || game.player.jumpHeld || game.player.downHeld;
+    controller.destroy();
+    doc.hidden = false;
+    return { peakHeight: WORLD.GROUND_Y - minY, autoJumpedAfterLand, stuckHeld };
+  };
+
+  const full = runJumpScenario('normal_long');
+  const shortHop = runJumpScenario('normal_short');
+  const blurThenVis = runJumpScenario('blur_then_vis');
+  const visThenBlur = runJumpScenario('vis_then_blur');
+  const blurOnly = runJumpScenario('blur_only');
+
+  assert.ok(full.peakHeight > 110, `Expected full jump height > 110, got ${full.peakHeight}`);
+  assert.ok(shortHop.peakHeight < full.peakHeight - 20, `Normal short hop must still cut jump height (${shortHop.peakHeight} vs ${full.peakHeight})`);
+
+  assert.ok(Math.abs(blurThenVis.peakHeight - full.peakHeight) < 0.5, `blur->visibilitychange shortened jump: ${blurThenVis.peakHeight} vs ${full.peakHeight}`);
+  assert.ok(Math.abs(visThenBlur.peakHeight - full.peakHeight) < 0.5, `visibilitychange->blur shortened jump: ${visThenBlur.peakHeight} vs ${full.peakHeight}`);
+  assert.ok(Math.abs(blurOnly.peakHeight - full.peakHeight) < 0.5, `blur-only shortened jump: ${blurOnly.peakHeight} vs ${full.peakHeight}`);
+
+  assert.equal(blurThenVis.autoJumpedAfterLand, false, 'Must not auto-jump after landing');
+  assert.equal(blurThenVis.stuckHeld, false, 'Must not leave keys stuck after blur->visibilitychange');
+  assert.equal(visThenBlur.stuckHeld, false, 'Must not leave keys stuck after visibilitychange->blur');
+  assert.equal(blurOnly.stuckHeld, false, 'Must not leave keys stuck after blur-only');
+
+  // Verify holding slide across blur->visibilitychange does NOT leave slide stuck on resume
+  const target = new FakeEventTarget();
+  const slideGame = new NeonRunnerGame({
+    onStateChange: () => {},
+    onHudUpdate: () => {},
+    onMilestone: () => {},
+    onSaveChange: () => {},
+  });
+  const slideInput = new InputController(target as unknown as HTMLElement, {
+    onJumpPress: (source) => slideGame.onJumpPress(source),
+    onJumpRelease: (reason) => slideGame.onJumpRelease(reason),
+    onDownPress: (source) => slideGame.onDownPress(source),
+    onDownRelease: (reason) => slideGame.onDownRelease(reason),
+    onPauseToggle: () => slideGame.togglePause(),
+    onQuickConfirm: () => slideGame.onQuickConfirm(),
+    onSystemInterrupt: () => {
+      if (slideGame.state === 'PLAYING') slideGame.pause();
+    },
+  });
+  slideGame.setHeldStateProvider(() => slideInput.getHeldState());
+  slideGame.startRun();
+  slideGame.platforms = [{ id: 1, x: -200, y: WORLD.GROUND_Y, w: 30000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  slideGame.player.standingPlatformId = 1;
+  slideGame.hazards = [];
+  slideGame.orbs = [];
+
+  fakeWindowTarget.dispatch('keydown', { code: 'ArrowDown', repeat: false, target: null, preventDefault: () => {} });
+  for (let i = 0; i < 30; i++) slideGame.update(1 / 60); // > min slide duration
+  assert.equal(slideGame.player.sliding, true);
+
+  fakeWindowTarget.dispatch('blur', {});
+  doc.hidden = true;
+  fakeDocumentTarget.dispatch('visibilitychange', {});
+  doc.hidden = false;
+  fakeDocumentTarget.dispatch('visibilitychange', {});
+  slideGame.resume();
+  slideGame.update(1 / 60);
+  assert.equal(slideGame.player.downHeld, false, 'downHeld must be cleared after blur');
+  assert.equal(slideGame.player.sliding, false, 'Player must not stay stuck sliding after blur resume');
+  slideInput.destroy();
+});
+
+test('regression(seam-and-dynamic-accel): cross-chunk seam validator rejects tight seams and dynamic frame-by-frame acceleration passes across 30/60/90/120fps', () => {
+  // 1. Verify validateChunkSeam catches an unsafe tight seam across chunk boundaries
+  const prevChunk: GeneratedChunk = {
+    name: 'mock_prev',
+    startX: 0,
+    endX: 400,
+    platforms: [{ id: 1, x: 0, y: WORLD.GROUND_Y, w: 400, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }],
+    hazards: [{ id: 2, kind: 'spike', x: 350, y: WORLD.GROUND_Y - 34, w: 26, h: 34, baseY: WORLD.GROUND_Y - 34, bobAmp: 0, bobPhase: 0 }],
+    orbs: [],
+  };
+  const tightNext: GeneratedChunk = {
+    name: 'mock_tight_next',
+    startX: 400,
+    endX: 800,
+    platforms: [{ id: 3, x: 400, y: WORLD.GROUND_Y, w: 400, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }],
+    hazards: [{ id: 4, kind: 'spike', x: 430, y: WORLD.GROUND_Y - 34, w: 26, h: 34, baseY: WORLD.GROUND_Y - 34, bobAmp: 0, bobPhase: 0 }],
+    orbs: [],
+  };
+  const prevTail = extractChunkTail(prevChunk);
+  const badSeam = validateChunkSeam(prevTail, tightNext, THEMES[0].speed, THEMES[1].speed);
+  assert.equal(badSeam.ok, false, 'Seam validator must reject hazards placed only 54px apart across boundary');
+
+  // Fallback respects prevTail seam clearance
+  const gen = new ChunkGenerator();
+  const safeFallback = gen.createSafeFallbackChunk(400, THEMES[0].speed, 0, prevTail);
+  assert.equal(
+    validateChunkSeam(prevTail, safeFallback, THEMES[0].speed, THEMES[1].speed).ok,
+    true,
+    'Safe fallback chunk must satisfy cross-chunk seam clearance',
+  );
+
+  // 2. Dynamic frame-by-frame tier-up acceleration across pre-generated chunks at 30/60/90/120 FPS
+  for (const seed of [11, 42, 2026]) {
+    for (let tierIdx = 0; tierIdx < THEMES.length - 1; tierIdx++) {
+      const fromTier = THEMES[tierIdx];
+      const toTier = THEMES[tierIdx + 1];
+      const seqGen = new ChunkGenerator();
+      const rng = mulberry32(seed + tierIdx * 97);
+
+      const seq: GeneratedChunk[] = [seqGen.createStartChunk()];
+      let x = seq[0].endX;
+      for (let i = 0; i < 12; i++) {
+        const c = seqGen.generateNext(x, fromTier.minScore + 200, fromTier.speed, tierIdx, rng);
+        seq.push(c);
+        x = c.endX;
+      }
+
+      // Trigger tier-up acceleration mid-sequence inside already pre-generated chunks
+      const tierUpAtX = seq[3].startX + 120;
+      for (const fps of [30, 60, 90, 120]) {
+        const res = validateDynamicAcceleratingSequence(seq, fromTier.speed, toTier.speed, tierUpAtX, 1 / fps);
+        assert.equal(
+          res.ok,
+          true,
+          `Dynamic accel LV.${fromTier.level}->LV.${toTier.level} failed (seed=${seed}, ${fps}fps): ${res.reason}`,
+        );
       }
     }
   }

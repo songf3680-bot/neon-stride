@@ -1,4 +1,4 @@
-import type { InputSource } from './types.ts';
+import type { InputReleaseReason, InputSource } from './types.ts';
 
 export interface HeldInputState {
   jumpHeld: boolean;
@@ -7,11 +7,12 @@ export interface HeldInputState {
 
 export interface InputCallbacks {
   onJumpPress: (source: InputSource) => void;
-  onJumpRelease: () => void;
+  onJumpRelease: (reason: InputReleaseReason) => void;
   onDownPress: (source: InputSource) => void;
-  onDownRelease: () => void;
+  onDownRelease: (reason: InputReleaseReason) => void;
   onPauseToggle: () => void;
   onQuickConfirm: () => void;
+  onSystemInterrupt?: () => void;
 }
 
 const SWIPE_THRESHOLD_PX = 22;
@@ -84,15 +85,15 @@ export class InputController {
     return overlay.scrollHeight > overlay.clientHeight + 2;
   }
 
-  public releaseAllInputs(): void {
+  public releaseAllInputs(reason: InputReleaseReason = 'system'): void {
     if (this.pressedJumpKeys.size > 0) {
       this.pressedJumpKeys.clear();
-      this.callbacks.onJumpRelease();
+      this.callbacks.onJumpRelease(reason);
     }
     if (this.pressedDownKeys.size > 0 || this.touchDownHeld) {
       this.pressedDownKeys.clear();
       this.touchDownHeld = false;
-      this.callbacks.onDownRelease();
+      this.callbacks.onDownRelease(reason);
     }
     this.touchActive = false;
     this.touchId = null;
@@ -144,22 +145,24 @@ export class InputController {
     const code = e.code;
     if (JUMP_KEYS.has(code)) {
       if (this.pressedJumpKeys.delete(code) && this.pressedJumpKeys.size === 0) {
-        this.callbacks.onJumpRelease();
+        this.callbacks.onJumpRelease('user');
       }
     } else if (DOWN_KEYS.has(code)) {
       if (this.pressedDownKeys.delete(code) && this.pressedDownKeys.size === 0 && !this.touchDownHeld) {
-        this.callbacks.onDownRelease();
+        this.callbacks.onDownRelease('user');
       }
     }
   };
 
   private handleBlur = (): void => {
-    this.releaseAllInputs();
+    this.releaseAllInputs('system');
+    this.callbacks.onSystemInterrupt?.();
   };
 
   private handleVisibilityChange = (): void => {
     if (document.hidden) {
-      this.releaseAllInputs();
+      this.releaseAllInputs('system');
+      this.callbacks.onSystemInterrupt?.();
     }
   };
 
@@ -199,7 +202,7 @@ export class InputController {
         if (this.touchDownHeld) {
           this.touchDownHeld = false;
           if (this.pressedDownKeys.size === 0) {
-            this.callbacks.onDownRelease();
+            this.callbacks.onDownRelease('user');
           }
         }
         this.callbacks.onJumpPress('touch');
@@ -221,7 +224,7 @@ export class InputController {
     if (this.touchDownHeld) {
       this.touchDownHeld = false;
       if (this.pressedDownKeys.size === 0) {
-        this.callbacks.onDownRelease();
+        this.callbacks.onDownRelease('user');
       }
     }
 
@@ -245,7 +248,7 @@ export class InputController {
     if (this.touchDownHeld) {
       this.touchDownHeld = false;
       if (this.pressedDownKeys.size === 0) {
-        this.callbacks.onDownRelease();
+        this.callbacks.onDownRelease('system');
       }
     }
     this.touchActive = false;

@@ -10,6 +10,7 @@ import {
   type FloatingText,
   type GameState,
   type Hazard,
+  type InputReleaseReason,
   type InputSource,
   type Particle,
   type Platform,
@@ -280,6 +281,8 @@ export class NeonRunnerGame {
     this.state = 'PAUSED';
     this.player.jumpHeld = false;
     this.player.downHeld = false;
+    this.player.jumpBufferTimer = 0;
+    this.player.landSlideBuffered = false;
     this.hooks.onStateChange('PAUSED');
   }
 
@@ -288,7 +291,7 @@ export class NeonRunnerGame {
     this.audio.playUiClick();
     this.state = 'PLAYING';
 
-    // Re-sync actual held input state on resume so held keys stay active and paused jumps aren't cut short.
+    // Re-sync actual held input state on resume so held keys stay active and no stale keys stick.
     const liveHeld = this.heldStateProvider?.();
     if (liveHeld) {
       this.player.jumpHeld = liveHeld.jumpHeld;
@@ -303,6 +306,11 @@ export class NeonRunnerGame {
       this.player.allowJumpCut = false;
     }
     this.jumpHeldAtPause = false;
+
+    // If Down is no longer held on resume and min slide elapsed, stand up cleanly.
+    if (this.player.sliding && !this.player.downHeld && this.player.slideTimer <= 0) {
+      this.player.sliding = false;
+    }
 
     this.audio.setBgmMode('playing');
     this.audio.setSlideModulation(this.player.sliding);
@@ -400,8 +408,14 @@ export class NeonRunnerGame {
     this.tryConsumeJumpBuffer();
   }
 
-  public onJumpRelease(): void {
+  public onJumpRelease(reason: InputReleaseReason = 'user'): void {
+    const wasHeld = this.player.jumpHeld;
     this.player.jumpHeld = false;
+    if (reason === 'system' && wasHeld && !this.player.grounded && this.player.vy < 0) {
+      // System focus loss (blur/visibilitychange) is not an intentional short-hop release:
+      // preserve the remaining full-jump arc regardless of blur vs visibilitychange ordering.
+      this.player.allowJumpCut = false;
+    }
   }
 
   public onDownPress(source: InputSource): void {
@@ -441,7 +455,7 @@ export class NeonRunnerGame {
     }
   }
 
-  public onDownRelease(): void {
+  public onDownRelease(_reason: InputReleaseReason = 'user'): void {
     this.player.downHeld = false;
     this.player.landSlideBuffered = false;
   }

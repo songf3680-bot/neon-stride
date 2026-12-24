@@ -2,6 +2,8 @@ export type GameState = 'TITLE' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
 export type InputSource = 'keyboard' | 'touch';
 
+export type InputReleaseReason = 'user' | 'system';
+
 export interface Rect {
   x: number;
   y: number;

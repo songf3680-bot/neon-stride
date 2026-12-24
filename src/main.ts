@@ -202,11 +202,16 @@ window.addEventListener('keydown', unlockMenuAudio, { once: true });
 // Unified keyboard & mobile swipe controller
 const input = new InputController(appRoot, {
   onJumpPress: (source) => game.onJumpPress(source),
-  onJumpRelease: () => game.onJumpRelease(),
+  onJumpRelease: (reason) => game.onJumpRelease(reason),
   onDownPress: (source) => game.onDownPress(source),
-  onDownRelease: () => game.onDownRelease(),
+  onDownRelease: (reason) => game.onDownRelease(reason),
   onPauseToggle: () => game.togglePause(),
   onQuickConfirm: () => game.onQuickConfirm(),
+  onSystemInterrupt: () => {
+    if (game.state === 'PLAYING') {
+      game.pause();
+    }
+  },
 });
 game.setHeldStateProvider(() => input.getHeldState());
 

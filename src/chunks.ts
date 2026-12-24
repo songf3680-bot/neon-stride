@@ -1,4 +1,13 @@
-import { PHYSICS, THEMES, WORLD, type EnergyOrb, type Hazard, type Platform, type Rect } from './types.ts';
+import {
+  PHYSICS,
+  THEMES,
+  WORLD,
+  type EnergyOrb,
+  type Hazard,
+  type HazardKind,
+  type Platform,
+  type Rect,
+} from './types.ts';
 
 export interface GeneratedChunk {
   name: string;
@@ -14,11 +23,29 @@ export interface ChunkReachabilityReport {
   reason?: string;
 }
 
+/** Lightweight summary of the trailing end of the previous chunk for O(1) cross-chunk seam validation. */
+export interface ChunkTailState {
+  endX: number;
+  lastHazardEndX: number;
+  lastHazardKind: HazardKind | null;
+  lastGapEndX: number;
+}
+
+export type DynamicSpeedStepper = (x: number, currentSpeed: number, dt: number) => number;
+
 /** Max single-jump height derived from physics constants. */
 export const MAX_JUMP_HEIGHT = (PHYSICS.JUMP_VELOCITY * PHYSICS.JUMP_VELOCITY) / (2 * PHYSICS.GRAVITY);
 
 /** Total flat-ground airtime for a full jump. */
 export const FULL_JUMP_AIR_TIME = (-2 * PHYSICS.JUMP_VELOCITY) / PHYSICS.GRAVITY;
+
+/** Exact parabolic descending landing time to reach a platform `heightRise` above takeoff (0 = flat). */
+export function jumpLandingTimeForHeight(heightRise: number): number {
+  const v0 = -PHYSICS.JUMP_VELOCITY;
+  const disc = v0 * v0 - 2 * PHYSICS.GRAVITY * heightRise;
+  if (disc <= 0) return 0;
+  return (v0 + Math.sqrt(disc)) / PHYSICS.GRAVITY;
+}
 
 /** Conservative safe horizontal gap width jumpable cleanly at a given speed. */
 export function maxSafeGapForSpeed(speed: number): number {
@@ -40,6 +67,266 @@ export function minRunwayForSpeed(speed: number, difficultyIndex = 0): number {
   return Math.max(220, Math.round(envelopeSpeed * seconds));
 }
 
+/** Required horizontal clearance after a hazard or gap, accounting for landing/slide recovery + reaction window. */
+export function minSeamClearance(
+  speed: number,
+  prevKind: HazardKind | 'gap' | null,
+): number {
+  if (prevKind === 'laser_low' || prevKind === 'drone') {
+    // Min slide duration (0.34s) + standup/reaction window (~0.32s)
+    return Math.max(195, Math.round(speed * (PHYSICS.KEYBOARD_MIN_SLIDE_DURATION + 0.32)));
+  }
+  if (prevKind === 'gap') {
+    // Post-gap touchdown stabilization + reaction window
+    return Math.max(185, Math.round(speed * 0.62));
+  }
+  // Full jump airtime (~0.628s) + landing reaction margin
+  return Math.max(195, Math.round(speed * (FULL_JUMP_AIR_TIME + 0.04)));
+}
+
+/** Extracts trailing hazard/gap state from a chunk in O(k) with zero array allocations. */
+export function extractChunkTail(chunk: GeneratedChunk): ChunkTailState {
+  let lastHazardEndX = -Infinity;
+  let lastHazardKind: HazardKind | null = null;
+  for (let i = 0; i < chunk.hazards.length; i++) {
+    const h = chunk.hazards[i];
+    if (h.y + h.h < WORLD.GROUND_Y - 45) continue;
+    const endX = h.x + h.w;
+    if (endX > lastHazardEndX) {
+      lastHazardEndX = endX;
+      lastHazardKind = h.kind;
+    }
+  }
+
+  let lastGapEndX = -Infinity;
+  let prevGroundEnd = -Infinity;
+  for (let i = 0; i < chunk.platforms.length; i++) {
+    const p = chunk.platforms[i];
+    if (p.oneWay) continue;
+    if (prevGroundEnd !== -Infinity && p.x > prevGroundEnd + 1) {
+      if (p.x > lastGapEndX) lastGapEndX = p.x;
+    }
+    if (p.x + p.w > prevGroundEnd) prevGroundEnd = p.x + p.w;
+  }
+
+  return {
+    endX: chunk.endX,
+    lastHazardEndX,
+    lastHazardKind,
+    lastGapEndX,
+  };
+}
+
+/**
+ * Lightweight O(k) cross-chunk seam validator (zero allocations):
+ * ensures the previous chunk's trailing hazard/gap leaves enough landing, slide-finish,
+ * and reaction clearance before the next chunk's first ground hazard or abyss gap.
+ */
+export function validateChunkSeam(
+  prevTail: ChunkTailState | null,
+  nextChunk: GeneratedChunk,
+  speed: number,
+  maxSpeedEnvelope = speed,
+): ChunkReachabilityReport {
+  if (!prevTail) return { ok: true };
+  const spacingSpeed = Math.max(speed, maxSpeedEnvelope);
+
+  // Find earliest ground-lane hazard or gap start in nextChunk
+  let firstEventX = Infinity;
+  for (let i = 0; i < nextChunk.hazards.length; i++) {
+    const h = nextChunk.hazards[i];
+    if (h.y + h.h >= WORLD.GROUND_Y - 45 && h.x < firstEventX) {
+      firstEventX = h.x;
+    }
+  }
+
+  let firstGroundEnd = -Infinity;
+  for (let i = 0; i < nextChunk.platforms.length; i++) {
+    const p = nextChunk.platforms[i];
+    if (p.oneWay) continue;
+    if (firstGroundEnd !== -Infinity && p.x > firstGroundEnd + 1) {
+      if (firstGroundEnd < firstEventX) firstEventX = firstGroundEnd;
+      break;
+    }
+    if (p.x + p.w > firstGroundEnd) firstGroundEnd = p.x + p.w;
+  }
+
+  if (firstEventX === Infinity) return { ok: true };
+
+  if (prevTail.lastHazardEndX !== -Infinity) {
+    const required = minSeamClearance(spacingSpeed, prevTail.lastHazardKind);
+    const clearance = firstEventX - prevTail.lastHazardEndX;
+    if (clearance < required) {
+      return {
+        ok: false,
+        reason: `Cross-chunk seam after ${prevTail.lastHazardKind} has ${Math.round(clearance)}px < required ${required}px`,
+      };
+    }
+  }
+
+  if (prevTail.lastGapEndX !== -Infinity) {
+    const required = minSeamClearance(spacingSpeed, 'gap');
+    const clearance = firstEventX - prevTail.lastGapEndX;
+    if (clearance < required) {
+      return {
+        ok: false,
+        reason: `Cross-chunk post-gap seam has ${Math.round(clearance)}px < required ${required}px`,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Fast O(N) runtime structural + analytical-physics chunk validator (zero heavy allocations):
+ * 1) Floating rail vertical & parabolic horizontal reachability
+ * 2) Ground abyss gap & floating bridge entry/exit span reachability
+ * 3) Hazard physical clearability (sliding clearance under lasers/drones incl. bobAmp; jump clearance over spikes/barriers)
+ * 4) Ground hazard reaction spacing & post-gap recovery at both current speed and next-tier speed envelope
+ */
+export function validateChunkReachability(
+  chunk: GeneratedChunk,
+  speed: number,
+  maxSpeedEnvelope = speed,
+): ChunkReachabilityReport {
+  const maxFlatGap = speed * FULL_JUMP_AIR_TIME * 0.76;
+  const maxStepUp = MAX_JUMP_HEIGHT * 0.82;
+  const spacingSpeed = Math.max(speed, maxSpeedEnvelope);
+  const minHazardReactionSpacing = Math.max(190, Math.round(spacingSpeed * 0.64));
+  const minPostGapRecovery = Math.max(185, Math.round(spacingSpeed * 0.6));
+
+  const platforms = chunk.platforms;
+  const hazards = chunk.hazards;
+
+  // 1. Check floating rail reachability using exact parabolic landing time for each height rise
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (p.tier === 0) continue;
+    let reachable = false;
+    for (let j = 0; j < platforms.length; j++) {
+      if (i === j) continue;
+      const other = platforms[j];
+      if (other.x >= p.x) continue;
+      const heightRise = other.y - p.y;
+      if (heightRise > maxStepUp) continue;
+      const tLand = jumpLandingTimeForHeight(Math.max(0, heightRise));
+      const maxSpanForRise = speed * tLand * 0.78;
+      const horizontalGap = p.x - (other.x + other.w);
+      if (horizontalGap <= maxSpanForRise) {
+        reachable = true;
+        break;
+      }
+    }
+    if (!reachable) {
+      return { ok: false, reason: `Floating rail tier ${p.tier} at x=${p.x} lacks reachable approach` };
+    }
+  }
+
+  // 2. Check consecutive ground gaps & post-gap landing recovery (platforms are added in ascending x order)
+  let prevGround: Platform | null = null;
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (p.oneWay) continue;
+
+    if (prevGround) {
+      const gapStart = prevGround.x + prevGround.w;
+      const gapEnd = p.x;
+      const gapWidth = gapEnd - gapStart;
+
+      // Verify post-gap landing recovery before any ground hazard on this landing segment
+      for (let hIdx = 0; hIdx < hazards.length; hIdx++) {
+        const h = hazards[hIdx];
+        if (h.y + h.h >= WORLD.GROUND_Y - 45 && h.x >= gapEnd && h.x - gapEnd < minPostGapRecovery) {
+          return {
+            ok: false,
+            reason: `Post-gap hazard clearance ${Math.round(h.x - gapEnd)}px < ${minPostGapRecovery}px`,
+          };
+        }
+      }
+
+      if (gapWidth > maxFlatGap) {
+        // Must be bridged by floating rail(s) with safe parabolic entry & exit spans
+        let reachX = gapStart;
+        let reachY: number = WORLD.GROUND_Y;
+        let bridgeCount = 0;
+        for (let bIdx = 0; bIdx < platforms.length; bIdx++) {
+          const bridge = platforms[bIdx];
+          if (!bridge.oneWay || bridge.x + bridge.w <= gapStart || bridge.x >= gapEnd) continue;
+          bridgeCount++;
+          const rise = Math.max(0, reachY - bridge.y);
+          const entrySpan = speed * jumpLandingTimeForHeight(rise) * 0.78;
+          if (bridge.x - reachX > entrySpan) {
+            return { ok: false, reason: `Bridge entry gap ${Math.round(bridge.x - reachX)}px exceeds safe span` };
+          }
+          if (bridge.x + bridge.w > reachX) {
+            reachX = bridge.x + bridge.w;
+            reachY = bridge.y;
+          }
+        }
+        if (bridgeCount === 0) {
+          return { ok: false, reason: `Unbridged gap of ${Math.round(gapWidth)}px exceeds safe span ${Math.round(maxFlatGap)}px` };
+        }
+        // Jumping down from elevated rail gives extra airtime beyond flat jump
+        const dropBonus = reachY < WORLD.GROUND_Y ? 1.15 : 1;
+        if (gapEnd - reachX > maxFlatGap * dropBonus) {
+          return { ok: false, reason: `Bridge exit gap ${Math.round(gapEnd - reachX)}px exceeds safe span` };
+        }
+      }
+    }
+    prevGround = p;
+  }
+
+  // 3. Check hazard physical clearability & ground-lane reaction spacing
+  const slidePlayerTopOffset = WORLD.PLAYER_SLIDE_H * (1 - WORLD.HITBOX_SHRINK / 2);
+  let prevGroundHazard: Hazard | null = null;
+
+  for (let i = 0; i < hazards.length; i++) {
+    const h = hazards[i];
+    if (h.kind === 'laser_low' || h.kind === 'drone') {
+      // Verify sliding player hurtbox clears worst-case lowest hazard bottom (including drone vertical bob)
+      const worstBottom = h.baseY + h.h + h.bobAmp - (h.h + h.bobAmp * 2) * (WORLD.HITBOX_SHRINK / 2);
+      const slideHurtboxTop = WORLD.GROUND_Y - slidePlayerTopOffset;
+      if (worstBottom >= slideHurtboxTop) {
+        return {
+          ok: false,
+          reason: `Overhead hazard ${h.kind} at x=${Math.round(h.x)} leaves insufficient slide clearance`,
+        };
+      }
+    } else {
+      // Spike / barrier height must remain comfortably jumpable with single standing jump
+      if (h.h > MAX_JUMP_HEIGHT * 0.65) {
+        return {
+          ok: false,
+          reason: `Ground hazard ${h.kind} height ${h.h}px exceeds safe single-jump height`,
+        };
+      }
+    }
+
+    if (h.y + h.h >= WORLD.GROUND_Y - 45) {
+      if (prevGroundHazard) {
+        const clearance = h.x - (prevGroundHazard.x + prevGroundHazard.w);
+        const isTightSpikeCluster =
+          prevGroundHazard.kind === 'spike' && h.kind === 'spike' && clearance <= 6;
+        if (isTightSpikeCluster) {
+          const clusterWidth = h.x + h.w - prevGroundHazard.x;
+          if (clusterWidth > speed * FULL_JUMP_AIR_TIME * 0.45) {
+            return { ok: false, reason: `Double spike cluster width ${Math.round(clusterWidth)}px too wide` };
+          }
+        } else if (clearance < minHazardReactionSpacing) {
+          return {
+            ok: false,
+            reason: `Ground hazard spacing ${Math.round(clearance)}px is below safe reaction spacing ${minHazardReactionSpacing}px`,
+          };
+        }
+      }
+      prevGroundHazard = h;
+    }
+  }
+
+  return { ok: true };
+}
+
 function shrinkBox(r: Rect, ratio: number): Rect {
   const dx = (r.w * ratio) / 2;
   const dy = (r.h * ratio) / 2;
@@ -51,23 +338,20 @@ function shrinkBox(r: Rect, ratio: number): Rect {
   };
 }
 
-function boxesOverlap(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
-
 /**
- * Simulates the real game's discrete-timestep vertical physics, platform landing,
- * ledge mantling, sliding, drop-through, and 18%-shrunk hazard hurtboxes to prove
- * at least one shield-free survivable trajectory exists across [startX, endX].
- * Drone hazards are checked against their worst-case bobbing envelope [baseY - bobAmp, baseY + h + bobAmp].
+ * Exhaustive discrete-timestep physics route verifier (used in automated tests & deep validation).
+ * Simulates real gravity, jump velocity, ledge mantle, sliding, drop-through, 18%-shrunk hurtboxes,
+ * worst-case drone bobbing envelope, and optional frame-by-frame dynamic acceleration (`speedStepper`).
+ * Uses bit-packed numeric bucket keys and reusable local arrays to minimize GC churn.
  */
 export function verifyNoShieldPhysicsRoute(
   platforms: readonly Platform[],
   hazards: readonly Hazard[],
   startX: number,
   endX: number,
-  speed: number,
+  initialSpeed: number,
   dt = 1 / 60,
+  speedStepper?: DynamicSpeedStepper,
 ): ChunkReachabilityReport {
   interface SimState {
     y: number;
@@ -82,143 +366,179 @@ export function verifyNoShieldPhysicsRoute(
     dropThroughPlatformId: number | null;
   }
 
-  const startPlatform =
-    platforms.find((p) => !p.oneWay && p.x <= startX + WORLD.PLAYER_STAND_W && p.x + p.w >= startX) ??
-    platforms[0];
+  let startPlatform: Platform | undefined;
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (!p.oneWay && p.x <= startX + WORLD.PLAYER_STAND_W && p.x + p.w >= startX) {
+      startPlatform = p;
+      break;
+    }
+  }
+  startPlatform ??= platforms[0];
   if (!startPlatform) {
     return { ok: false, reason: 'No starting platform found for physics route verification' };
   }
 
-  // Precompute worst-case shrunk hazard hurtboxes (drones expanded by bobAmp so every bob phase is safe)
-  const hazardBoxes: Rect[] = hazards.map((h) => {
-    const worstRect: Rect = {
-      x: h.x,
-      y: h.baseY - h.bobAmp,
-      w: h.w,
-      h: h.h + h.bobAmp * 2,
-    };
-    return shrinkBox(worstRect, WORLD.HITBOX_SHRINK);
-  });
+  const hazardBoxes: Rect[] = new Array(hazards.length);
+  for (let i = 0; i < hazards.length; i++) {
+    const h = hazards[i];
+    hazardBoxes[i] = shrinkBox(
+      { x: h.x, y: h.baseY - h.bobAmp, w: h.w, h: h.h + h.bobAmp * 2 },
+      WORLD.HITBOX_SHRINK,
+    );
+  }
+
+  const localPlatforms: Platform[] = [];
+  const localHazards: Rect[] = [];
 
   const stepState = (
     x: number,
     prev: SimState,
-    action: 'run' | 'jump' | 'down',
-    localPlatforms: readonly Platform[],
-    localHazards: readonly Rect[],
+    action: 0 | 1 | 2, // 0 = run, 1 = jump, 2 = down
   ): SimState | null => {
-    const s: SimState = { ...prev };
+    let y = prev.y;
+    let vy = prev.vy;
+    let grounded = prev.grounded;
+    let standingPlatformId = prev.standingPlatformId;
+    let standingOneWay = prev.standingOneWay;
+    let sliding = prev.sliding;
+    let slideTimer = prev.slideTimer;
+    let coyoteTimer = prev.coyoteTimer;
+    let dropThroughTimer = prev.dropThroughTimer;
+    let dropThroughPlatformId = prev.dropThroughPlatformId;
 
-    if (action === 'jump' && (s.grounded || s.coyoteTimer > 0)) {
-      s.grounded = false;
-      s.standingPlatformId = null;
-      s.standingOneWay = false;
-      s.coyoteTimer = 0;
-      s.sliding = false;
-      s.slideTimer = 0;
-      s.vy = PHYSICS.JUMP_VELOCITY;
-    } else if (action === 'down') {
-      if (s.grounded) {
-        if (s.standingOneWay && s.standingPlatformId !== null) {
-          s.dropThroughPlatformId = s.standingPlatformId;
-          s.dropThroughTimer = PHYSICS.DROP_THROUGH_DURATION;
-          s.grounded = false;
-          s.standingPlatformId = null;
-          s.standingOneWay = false;
-          s.coyoteTimer = 0;
-          s.sliding = false;
-          s.slideTimer = 0;
-          s.vy = PHYSICS.DROP_THROUGH_VELOCITY;
+    if (action === 1 && (grounded || coyoteTimer > 0)) {
+      grounded = false;
+      standingPlatformId = null;
+      standingOneWay = false;
+      coyoteTimer = 0;
+      sliding = false;
+      slideTimer = 0;
+      vy = PHYSICS.JUMP_VELOCITY;
+    } else if (action === 2) {
+      if (grounded) {
+        if (standingOneWay && standingPlatformId !== null) {
+          dropThroughPlatformId = standingPlatformId;
+          dropThroughTimer = PHYSICS.DROP_THROUGH_DURATION;
+          grounded = false;
+          standingPlatformId = null;
+          standingOneWay = false;
+          coyoteTimer = 0;
+          sliding = false;
+          slideTimer = 0;
+          vy = PHYSICS.DROP_THROUGH_VELOCITY;
         } else {
-          s.sliding = true;
-          s.slideTimer = Math.max(s.slideTimer, PHYSICS.KEYBOARD_MIN_SLIDE_DURATION);
+          sliding = true;
+          if (slideTimer < PHYSICS.KEYBOARD_MIN_SLIDE_DURATION) {
+            slideTimer = PHYSICS.KEYBOARD_MIN_SLIDE_DURATION;
+          }
         }
-      } else if (s.vy < PHYSICS.FAST_FALL_VELOCITY) {
-        s.vy = PHYSICS.FAST_FALL_VELOCITY;
+      } else if (vy < PHYSICS.FAST_FALL_VELOCITY) {
+        vy = PHYSICS.FAST_FALL_VELOCITY;
       }
     }
 
-    if (s.dropThroughTimer > 0) {
-      s.dropThroughTimer = Math.max(0, s.dropThroughTimer - dt);
-      if (s.dropThroughTimer === 0) s.dropThroughPlatformId = null;
+    if (dropThroughTimer > 0) {
+      dropThroughTimer = Math.max(0, dropThroughTimer - dt);
+      if (dropThroughTimer === 0) dropThroughPlatformId = null;
     }
 
-    if (s.sliding) {
-      s.slideTimer = Math.max(0, s.slideTimer - dt);
-      if (s.slideTimer <= 0 && action !== 'down') {
-        s.sliding = false;
+    if (sliding) {
+      slideTimer = Math.max(0, slideTimer - dt);
+      if (slideTimer <= 0 && action !== 2) {
+        sliding = false;
       }
     }
 
-    const prevY = s.y;
-    if (!s.grounded) {
-      s.vy += PHYSICS.GRAVITY * dt;
-      s.y += s.vy * dt;
-      s.coyoteTimer = Math.max(0, s.coyoteTimer - dt);
+    const prevY = y;
+    if (!grounded) {
+      vy += PHYSICS.GRAVITY * dt;
+      y += vy * dt;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
     }
 
-    const w = s.sliding ? WORLD.PLAYER_SLIDE_W : WORLD.PLAYER_STAND_W;
+    const w = sliding ? WORLD.PLAYER_SLIDE_W : WORLD.PLAYER_STAND_W;
     const footLeft = x + 5;
     const footRight = x + w - 5;
 
-    if (s.grounded) {
+    if (grounded) {
       let supported = false;
       for (let i = 0; i < localPlatforms.length; i++) {
         const p = localPlatforms[i];
-        if (p.id === s.standingPlatformId && footRight > p.x && footLeft < p.x + p.w) {
-          s.y = p.y;
-          s.coyoteTimer = PHYSICS.COYOTE_TIME;
+        if (p.id === standingPlatformId && footRight > p.x && footLeft < p.x + p.w) {
+          y = p.y;
+          coyoteTimer = PHYSICS.COYOTE_TIME;
           supported = true;
           break;
         }
       }
       if (!supported) {
-        s.grounded = false;
-        s.standingPlatformId = null;
-        s.standingOneWay = false;
-        s.coyoteTimer = PHYSICS.COYOTE_TIME;
-        s.sliding = false;
-        s.slideTimer = 0;
+        grounded = false;
+        standingPlatformId = null;
+        standingOneWay = false;
+        coyoteTimer = PHYSICS.COYOTE_TIME;
+        sliding = false;
+        slideTimer = 0;
       }
     }
 
-    if (!s.grounded && s.vy >= 0) {
+    if (!grounded && vy >= 0) {
       let landed: Platform | null = null;
       for (let i = 0; i < localPlatforms.length; i++) {
         const p = localPlatforms[i];
         if (footRight <= p.x || footLeft >= p.x + p.w) continue;
-        if (p.oneWay && p.id === s.dropThroughPlatformId && s.dropThroughTimer > 0) continue;
+        if (p.oneWay && p.id === dropThroughPlatformId && dropThroughTimer > 0) continue;
 
-        const crossedTop = prevY <= p.y + 4 && s.y >= p.y;
+        const crossedTop = prevY <= p.y + 4 && y >= p.y;
         const nearSolidLip =
           !p.oneWay &&
           footRight - p.x <= 30 &&
-          s.y > p.y &&
-          s.y <= p.y + PHYSICS.LEDGE_MANTLE_TOLERANCE;
+          y > p.y &&
+          y <= p.y + PHYSICS.LEDGE_MANTLE_TOLERANCE;
 
         if (crossedTop || nearSolidLip) {
           if (!landed || p.y < landed.y) landed = p;
         }
       }
       if (landed) {
-        s.y = landed.y;
-        s.vy = 0;
-        s.grounded = true;
-        s.standingPlatformId = landed.id;
-        s.standingOneWay = landed.oneWay;
-        s.coyoteTimer = PHYSICS.COYOTE_TIME;
+        y = landed.y;
+        vy = 0;
+        grounded = true;
+        standingPlatformId = landed.id;
+        standingOneWay = landed.oneWay;
+        coyoteTimer = PHYSICS.COYOTE_TIME;
       }
     }
 
-    if (s.y > WORLD.ABYSS_DEATH_Y) return null;
+    if (y > WORLD.ABYSS_DEATH_Y) return null;
     if (localHazards.length > 0) {
-      const h = s.sliding ? WORLD.PLAYER_SLIDE_H : WORLD.PLAYER_STAND_H;
-      const hurtbox = shrinkBox({ x, y: s.y - h, w, h }, WORLD.HITBOX_SHRINK);
+      const h = sliding ? WORLD.PLAYER_SLIDE_H : WORLD.PLAYER_STAND_H;
+      const dxH = (w * WORLD.HITBOX_SHRINK) / 2;
+      const dyH = (h * WORLD.HITBOX_SHRINK) / 2;
+      const hx = x + dxH;
+      const hy = y - h + dyH;
+      const hw = w - dxH * 2;
+      const hh = h - dyH * 2;
       for (let i = 0; i < localHazards.length; i++) {
-        if (boxesOverlap(hurtbox, localHazards[i])) return null;
+        const b = localHazards[i];
+        if (hx < b.x + b.w && hx + hw > b.x && hy < b.y + b.h && hy + hh > b.y) {
+          return null;
+        }
       }
     }
-    return s;
+
+    return {
+      y,
+      vy,
+      grounded,
+      standingPlatformId,
+      standingOneWay,
+      sliding,
+      slideTimer,
+      coyoteTimer,
+      dropThroughTimer,
+      dropThroughPlatformId,
+    };
   };
 
   let frontier: SimState[] = [
@@ -236,24 +556,45 @@ export function verifyNoShieldPhysicsRoute(
     },
   ];
 
-  const dx = speed * dt;
-  for (let x = startX; x < endX; x += dx) {
-    const nextX = x + dx;
+  const buckets = new Map<number, SimState>();
+  let speed = initialSpeed;
+  let x = startX;
+
+  while (x < endX) {
+    if (speedStepper) {
+      speed = speedStepper(x, speed, dt);
+    }
+    const nextX = x + speed * dt;
     const minX = nextX - 10;
     const maxX = nextX + WORLD.PLAYER_SLIDE_W + 10;
-    const localPlatforms = platforms.filter((p) => p.x + p.w > minX && p.x < maxX);
-    const localHazards = hazardBoxes.filter((h) => h.x + h.w > minX && h.x < maxX);
-    const buckets = new Map<string, SimState>();
 
-    for (const s of frontier) {
-      const actions: readonly ('run' | 'jump' | 'down')[] =
-        s.grounded || s.coyoteTimer > 0 ? ['run', 'jump', 'down'] : ['run', 'down'];
+    localPlatforms.length = 0;
+    for (let i = 0; i < platforms.length; i++) {
+      const p = platforms[i];
+      if (p.x + p.w > minX && p.x < maxX) localPlatforms.push(p);
+    }
+    localHazards.length = 0;
+    for (let i = 0; i < hazardBoxes.length; i++) {
+      const b = hazardBoxes[i];
+      if (b.x + b.w > minX && b.x < maxX) localHazards.push(b);
+    }
 
-      for (const act of actions) {
-        const next = stepState(nextX, s, act, localPlatforms, localHazards);
+    buckets.clear();
+    for (let i = 0; i < frontier.length; i++) {
+      const s = frontier[i];
+      const canJump = s.grounded || s.coyoteTimer > 0;
+      for (let act = 0 as 0 | 1 | 2; act <= 2; act = (act + 1) as 0 | 1 | 2) {
+        if (act === 1 && !canJump) continue;
+        const next = stepState(nextX, s, act);
         if (!next) continue;
-        // Fine enough for 120fps (dvy ~20.8) so fresh jump arcs never collapse into older states.
-        const key = `${Math.round(next.y / 4)}|${Math.round(next.vy / 24)}|${next.grounded ? 1 : 0}|${next.sliding ? 1 : 0}|${next.dropThroughTimer > 0 ? 1 : 0}`;
+        // Numeric bit-packed key (zero string allocation; fine enough for 120fps)
+        const yi = (Math.round(next.y / 4) + 256) & 0x3ff;
+        const vyi = (Math.round(next.vy / 24) + 512) & 0x3ff;
+        const flags =
+          (next.grounded ? 1 : 0) |
+          (next.sliding ? 2 : 0) |
+          (next.dropThroughTimer > 0 ? 4 : 0);
+        const key = (yi << 14) | (vyi << 4) | flags;
         const existing = buckets.get(key);
         if (!existing || next.y < existing.y) {
           buckets.set(key, next);
@@ -265,109 +606,10 @@ export function verifyNoShieldPhysicsRoute(
     if (frontier.length === 0) {
       return {
         ok: false,
-        reason: `No shield-free survivable route at x=${Math.round(nextX)} (speed=${speed}, dt=${dt.toFixed(4)})`,
+        reason: `No shield-free survivable route at x=${Math.round(nextX)} (speed=${Math.round(speed)}, dt=${dt.toFixed(4)})`,
       };
     }
-  }
-
-  return { ok: true };
-}
-
-/**
- * Validates that a generated chunk has:
- * 1) No unreachable floating rails
- * 2) No unjumpable abyss gaps (at current speed)
- * 3) Adequate reaction spacing between consecutive ground hazards (at both current speed & next-tier speed)
- * 4) At least one physically simulated shield-free survivable trajectory across the chunk
- */
-export function validateChunkReachability(
-  chunk: GeneratedChunk,
-  speed: number,
-  maxSpeedEnvelope = speed,
-): ChunkReachabilityReport {
-  const maxGap = speed * FULL_JUMP_AIR_TIME * 0.76;
-  const maxStepUp = MAX_JUMP_HEIGHT * 0.82;
-  const spacingSpeed = Math.max(speed, maxSpeedEnvelope);
-  // Consecutive ground-lane hazards must stay at least full jump airtime apart even if player levels up mid-chunk.
-  const minHazardReactionSpacing = Math.max(190, Math.round(spacingSpeed * 0.64));
-
-  // 1. Check that every floating platform is reachable from some lower or equal platform before it.
-  const sorted = [...chunk.platforms].sort((a, b) => a.x - b.x);
-  for (let i = 0; i < sorted.length; i++) {
-    const p = sorted[i];
-    if (p.tier === 0) continue;
-    const hasSupportBefore = sorted.some((other) => {
-      if (other.id === p.id) return false;
-      const heightRise = other.y - p.y;
-      if (heightRise > maxStepUp) return false;
-      const horizontalGap = p.x - (other.x + other.w);
-      return horizontalGap <= maxGap && other.x < p.x;
-    });
-    if (!hasSupportBefore) {
-      return { ok: false, reason: `Floating rail tier ${p.tier} at x=${p.x} lacks reachable approach` };
-    }
-  }
-
-  // 2. Check consecutive ground gaps: any gap wider than maxGap must be bridged by a floating rail.
-  const grounds = sorted.filter((p) => !p.oneWay);
-  for (let i = 0; i < grounds.length - 1; i++) {
-    const left = grounds[i];
-    const right = grounds[i + 1];
-    const gapStart = left.x + left.w;
-    const gapEnd = right.x;
-    const gapWidth = gapEnd - gapStart;
-    if (gapWidth <= maxGap) continue;
-
-    const bridges = sorted
-      .filter((p) => p.oneWay && p.x + p.w > gapStart && p.x < gapEnd)
-      .sort((a, b) => a.x - b.x);
-
-    if (bridges.length === 0) {
-      return { ok: false, reason: `Unbridged gap of ${gapWidth}px exceeds safe span ${Math.round(maxGap)}px` };
-    }
-
-    let reachX = gapStart;
-    for (const bridge of bridges) {
-      if (bridge.x - reachX > maxGap) {
-        return { ok: false, reason: `Bridge entry gap ${bridge.x - reachX}px exceeds safe span` };
-      }
-      reachX = Math.max(reachX, bridge.x + bridge.w);
-    }
-    if (gapEnd - reachX > maxGap) {
-      return { ok: false, reason: `Bridge exit gap ${gapEnd - reachX}px exceeds safe span` };
-    }
-  }
-
-  // 3. Check ground-lane hazard spacing (ignore intentional tight double-spike cluster width <= 6px).
-  const groundHazards = chunk.hazards
-    .filter((h) => h.y + h.h >= WORLD.GROUND_Y - 45)
-    .sort((a, b) => a.x - b.x);
-  for (let i = 0; i < groundHazards.length - 1; i++) {
-    const prev = groundHazards[i];
-    const next = groundHazards[i + 1];
-    const clearance = next.x - (prev.x + prev.w);
-    const isTightSpikeCluster = prev.kind === 'spike' && next.kind === 'spike' && clearance <= 6;
-    if (!isTightSpikeCluster && clearance < minHazardReactionSpacing) {
-      return {
-        ok: false,
-        reason: `Ground hazard spacing ${Math.round(clearance)}px is below safe reaction spacing ${minHazardReactionSpacing}px`,
-      };
-    }
-  }
-
-  // 4. Verify real-physics shield-free solvability at both current speed and next-tier envelope speed.
-  const routeCheck = verifyNoShieldPhysicsRoute(chunk.platforms, chunk.hazards, chunk.startX, chunk.endX, speed);
-  if (!routeCheck.ok) return routeCheck;
-
-  if (maxSpeedEnvelope > speed) {
-    const fastRouteCheck = verifyNoShieldPhysicsRoute(
-      chunk.platforms,
-      chunk.hazards,
-      chunk.startX,
-      chunk.endX,
-      maxSpeedEnvelope,
-    );
-    if (!fastRouteCheck.ok) return fastRouteCheck;
+    x = nextX;
   }
 
   return { ok: true };
@@ -378,31 +620,21 @@ export function validateChunkSequence(
   chunks: readonly GeneratedChunk[],
   speed: number,
   dt = 1 / 60,
+  speedStepper?: DynamicSpeedStepper,
 ): ChunkReachabilityReport {
   if (chunks.length === 0) return { ok: true };
   const platforms: Platform[] = [];
   const hazards: Hazard[] = [];
-  for (const c of chunks) {
+
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i];
+    if (i > 0) {
+      const prevTail = extractChunkTail(chunks[i - 1]);
+      const seam = validateChunkSeam(prevTail, c, speed);
+      if (!seam.ok) return seam;
+    }
     platforms.push(...c.platforms);
     hazards.push(...c.hazards);
-  }
-
-  // Verify seam spacing between consecutive ground hazards across chunk boundaries
-  const minSeamSpacing = Math.max(190, Math.round(speed * 0.64));
-  const groundHazards = hazards
-    .filter((h) => h.y + h.h >= WORLD.GROUND_Y - 45)
-    .sort((a, b) => a.x - b.x);
-  for (let i = 0; i < groundHazards.length - 1; i++) {
-    const prev = groundHazards[i];
-    const next = groundHazards[i + 1];
-    const clearance = next.x - (prev.x + prev.w);
-    const isTightSpikeCluster = prev.kind === 'spike' && next.kind === 'spike' && clearance <= 6;
-    if (!isTightSpikeCluster && clearance < minSeamSpacing) {
-      return {
-        ok: false,
-        reason: `Cross-chunk hazard seam spacing ${Math.round(clearance)}px < ${minSeamSpacing}px`,
-      };
-    }
   }
 
   return verifyNoShieldPhysicsRoute(
@@ -412,16 +644,37 @@ export function validateChunkSequence(
     chunks[chunks.length - 1].endX,
     speed,
     dt,
+    speedStepper,
   );
+}
+
+/**
+ * Simulates real frame-by-frame acceleration (`PHYSICS.SPEED_LERP_RATE`) when leveling up
+ * from `startSpeed` to `targetSpeed` at world coordinate `tierUpAtX` while traversing pre-generated chunks.
+ */
+export function validateDynamicAcceleratingSequence(
+  chunks: readonly GeneratedChunk[],
+  startSpeed: number,
+  targetSpeed: number,
+  tierUpAtX: number,
+  dt = 1 / 60,
+): ChunkReachabilityReport {
+  const stepper: DynamicSpeedStepper = (x, curSpeed, stepDt) => {
+    if (x < tierUpAtX || curSpeed >= targetSpeed) return curSpeed;
+    return Math.min(targetSpeed, curSpeed + PHYSICS.SPEED_LERP_RATE * stepDt);
+  };
+  return validateChunkSequence(chunks, startSpeed, dt, stepper);
 }
 
 export class ChunkGenerator {
   private nextId = 1;
   private lastPattern = '';
+  private lastTail: ChunkTailState | null = null;
 
   public reset(): void {
     this.nextId = 1;
     this.lastPattern = '';
+    this.lastTail = null;
   }
 
   private uid(): number {
@@ -565,7 +818,7 @@ export class ChunkGenerator {
     const length = 820;
     this.addGround(platforms, startX, length);
     this.addOrbLine(orbs, 380, WORLD.GROUND_Y - 26, 5, 42);
-    return {
+    const chunk: GeneratedChunk = {
       name: 'start_runway',
       startX,
       endX: startX + length,
@@ -573,16 +826,38 @@ export class ChunkGenerator {
       hazards: [],
       orbs,
     };
+    this.lastTail = extractChunkTail(chunk);
+    return chunk;
   }
 
   /** Guaranteed-passable fallback chunk with generous flat runway and a single well-spaced low spike. */
-  public createSafeFallbackChunk(startX: number, speed: number, difficultyIndex = 0): GeneratedChunk {
+  public createSafeFallbackChunk(
+    startX: number,
+    speed: number,
+    difficultyIndex = 0,
+    prevTail: ChunkTailState | null = null,
+  ): GeneratedChunk {
     const platforms: Platform[] = [];
     const hazards: Hazard[] = [];
     const orbs: EnergyOrb[] = [];
+    const nextSpeed = nextTierSpeedForIndex(difficultyIndex);
     const runway = minRunwayForSpeed(speed, difficultyIndex);
-    const spikeX = startX + runway;
-    const totalW = runway * 2.1 + 30;
+    let spikeX = startX + runway;
+
+    // Respect previous chunk's seam clearance if provided
+    if (prevTail) {
+      const spacingSpeed = Math.max(speed, nextSpeed);
+      if (prevTail.lastHazardEndX !== -Infinity) {
+        const minX = prevTail.lastHazardEndX + minSeamClearance(spacingSpeed, prevTail.lastHazardKind) + 12;
+        if (spikeX < minX) spikeX = minX;
+      }
+      if (prevTail.lastGapEndX !== -Infinity) {
+        const minX = prevTail.lastGapEndX + minSeamClearance(spacingSpeed, 'gap') + 12;
+        if (spikeX < minX) spikeX = minX;
+      }
+    }
+
+    const totalW = spikeX - startX + runway * 1.15 + 30;
     this.addGround(platforms, startX, totalW);
     this.addSpike(hazards, spikeX, WORLD.GROUND_Y, false);
     this.addOrbArc(orbs, spikeX - 42, spikeX + 68, WORLD.GROUND_Y - 24, 60, 5);
@@ -596,10 +871,16 @@ export class ChunkGenerator {
     difficultyIndex = 0,
     rng: () => number = Math.random,
   ): GeneratedChunk {
-    let candidates: string[];
+    // Only apply previous tail seam check if caller is generating contiguously from previous endX.
+    const activePrevTail =
+      this.lastTail && Math.abs(this.lastTail.endX - startX) <= 2 ? this.lastTail : null;
+
+    let candidates: readonly string[];
     if (difficultyIndex <= 0) {
-      candidates = ['warmup_hurdles', 'slide_gate_run', 'rail_choice'];
-      if (score >= 70) candidates.push('abyss_hop');
+      candidates =
+        score >= 70
+          ? ['warmup_hurdles', 'slide_gate_run', 'rail_choice', 'abyss_hop']
+          : ['warmup_hurdles', 'slide_gate_run', 'rail_choice'];
     } else if (difficultyIndex === 1) {
       candidates = ['warmup_hurdles', 'slide_gate_run', 'rail_choice', 'abyss_hop', 'sky_bridge_over_abyss', 'double_tier_climb'];
     } else if (difficultyIndex === 2) {
@@ -608,18 +889,28 @@ export class ChunkGenerator {
       candidates = ['abyss_hop', 'sky_bridge_over_abyss', 'double_tier_climb', 'drone_gauntlet', 'drop_dive_combo', 'rail_choice'];
     }
 
-    const filtered = candidates.filter((p) => p !== this.lastPattern);
-    const pool = filtered.length > 0 ? filtered : candidates;
-    const chosen = pool[Math.floor(rng() * pool.length)];
+    // Pick without allocating a filtered copy
+    let pickIdx = Math.floor(rng() * candidates.length);
+    if (candidates.length > 1 && candidates[pickIdx] === this.lastPattern) {
+      pickIdx = (pickIdx + 1) % candidates.length;
+    }
+    const chosen = candidates[pickIdx];
     this.lastPattern = chosen;
 
     const nextSpeed = nextTierSpeedForIndex(difficultyIndex);
     const chunk = this.buildPattern(chosen, startX, speed, difficultyIndex, rng);
-    const check = validateChunkReachability(chunk, speed, nextSpeed);
-    if (!check.ok) {
-      return this.createSafeFallbackChunk(startX, speed, difficultyIndex);
-    }
-    return chunk;
+    const reachCheck = validateChunkReachability(chunk, speed, nextSpeed);
+    const seamCheck = reachCheck.ok
+      ? validateChunkSeam(activePrevTail, chunk, speed, nextSpeed)
+      : reachCheck;
+
+    const result =
+      reachCheck.ok && seamCheck.ok
+        ? chunk
+        : this.createSafeFallbackChunk(startX, speed, difficultyIndex, activePrevTail);
+
+    this.lastTail = extractChunkTail(result);
+    return result;
   }
 
   public buildNamedPattern(
@@ -643,7 +934,6 @@ export class ChunkGenerator {
     const hazards: Hazard[] = [];
     const orbs: EnergyOrb[] = [];
     const runway = minRunwayForSpeed(speed, difficultyIndex);
-    // Gaps always size to current speed so they remain jumpable even before any tier-up acceleration.
     const safeGap = maxSafeGapForSpeed(speed);
     const slideW = Math.min(122, Math.max(76, Math.round(speed * 0.23)));
 
@@ -725,7 +1015,6 @@ export class ChunkGenerator {
         const entryGap = Math.round(safeGap * 0.52);
         const bridgeW = Math.max(250, Math.round(speed * 0.72));
         const exitGap = Math.round(safeGap * 0.58);
-        // Ensure full trailing runway after optional landing spike so cross-chunk seam is always safe.
         const seg2W = runway * 1.95;
 
         const bridgeX = startX + seg1W + entryGap;
