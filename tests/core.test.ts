@@ -22,7 +22,9 @@ import {
   shrinkRect,
 } from '../src/game.ts';
 import { InputController } from '../src/input.ts';
-import { PHYSICS, THEMES, WORLD, type GameState } from '../src/types.ts';
+import { SKINS } from '../src/skins.ts';
+import { loadSaveData } from '../src/storage.ts';
+import { PHYSICS, THEMES, WORLD, type GameState, type SkinId } from '../src/types.ts';
 
 function mulberry32(seed: number): () => number {
   let t = seed;
@@ -884,4 +886,127 @@ test('audio: 16-bar Synthwave engine runs all tiers, delay/reverb/sidechain grap
     win.setInterval = prevSetInterval;
     win.clearInterval = prevClearInterval;
   }
+});
+
+test('meta loop(skin shop): migrates legacy save, enforces energy cost, unlocks/equips without double-charging, and preserves hitbox', () => {
+  // 1. Legacy save without unlockedSkins / equippedSkin migrates cleanly
+  window.localStorage.setItem(
+    'neon_stride_save_v1',
+    JSON.stringify({ bestScore: 1200, totalEnergy: 55, muted: false }),
+  );
+  const migrated = loadSaveData();
+  assert.deepEqual(migrated.unlockedSkins, ['default']);
+  assert.equal(migrated.equippedSkin, 'default');
+  assert.equal(migrated.totalEnergy, 55);
+
+  const game = new NeonRunnerGame({
+    onStateChange: () => {},
+    onHudUpdate: () => {},
+    onMilestone: () => {},
+    onSaveChange: () => {},
+  });
+
+  assert.equal(game.hasAffordableSkin(), true, '55 energy should afford volt (40)');
+  assert.equal(game.getNextUnlockableSkin()?.id, 'volt');
+
+  // 2. Insufficient energy cannot unlock crimson (80)
+  const failRes = game.selectOrBuySkin('crimson');
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.status, 'insufficient');
+  assert.equal(game.save.totalEnergy, 55);
+  assert.equal(game.save.equippedSkin, 'default');
+
+  // 3. Invalid skin id is rejected cleanly
+  const badRes = game.selectOrBuySkin('not_a_skin' as SkinId);
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.status, 'invalid');
+
+  // 4. Buying volt deducts cost once, unlocks and equips it
+  const voltDef = SKINS.find((s) => s.id === 'volt');
+  assert.ok(voltDef);
+  const buyRes = game.selectOrBuySkin('volt');
+  assert.equal(buyRes.ok, true);
+  assert.equal(buyRes.status, 'unlocked');
+  assert.equal(game.save.totalEnergy, 55 - voltDef.cost);
+  assert.equal(game.save.equippedSkin, 'volt');
+  assert.ok(game.save.unlockedSkins.includes('volt'));
+  assert.equal(game.hasAffordableSkin(), false);
+
+  // 5. Switching back to default and re-equipping volt does NOT deduct energy again
+  const eqDefault = game.selectOrBuySkin('default');
+  assert.equal(eqDefault.status, 'equipped');
+  const eqVoltAgain = game.selectOrBuySkin('volt');
+  assert.equal(eqVoltAgain.status, 'equipped');
+  assert.equal(game.save.totalEnergy, 55 - voltDef.cost);
+
+  // 6. Reloading from localStorage preserves unlocked & equipped skin
+  const reloaded = loadSaveData();
+  assert.equal(reloaded.equippedSkin, 'volt');
+  assert.ok(reloaded.unlockedSkins.includes('volt'));
+
+  // 7. Equipping a skin must never change player visual/hurtbox dimensions
+  const voltBox = game.getPlayerHurtbox();
+  game.selectOrBuySkin('default');
+  const defaultBox = game.getPlayerHurtbox();
+  assert.deepEqual(voltBox, defaultBox);
+});
+
+test('juice(near-miss, color-lerp, tutorial): awards Close Call once per hazard without dying and blends tier colors', () => {
+  window.localStorage.setItem(
+    'neon_stride_save_v1',
+    JSON.stringify({ bestScore: 0, totalEnergy: 0, muted: false, seenTutorial: false }),
+  );
+  const game = new NeonRunnerGame({
+    onStateChange: () => {},
+    onHudUpdate: () => {},
+    onMilestone: () => {},
+    onSaveChange: () => {},
+  });
+
+  game.startRun();
+  assert.equal(game.shouldShowTutorialHints(), true, 'Fresh player should see first-run tutorial hints');
+
+  game.platforms = [{ id: 1, x: -200, y: WORLD.GROUND_Y, w: 20000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  game.player.standingPlatformId = 1;
+  game.orbs = [];
+
+  // Place a spike right outside hurtbox (just above/beside visual outline) to trigger Close Call without dying
+  const vis = game.getPlayerVisualRect();
+  game.hazards = [
+    {
+      id: 888,
+      kind: 'spike',
+      x: vis.x + vis.w + 3,
+      y: vis.y + 4,
+      w: 24,
+      h: 32,
+      baseY: vis.y + 4,
+      bobAmp: 0,
+      bobPhase: 0,
+    },
+  ];
+  const scoreBefore = game.getScore();
+  game.update(0.001);
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.nearMissCount, 1);
+  assert.ok(game.getScore() >= scoreBefore + PHYSICS.NEAR_MISS_BONUS);
+
+  // Same hazard must not award Close Call twice
+  game.hazards[0].x = vis.x + vis.w + 3;
+  game.update(0.001);
+  assert.equal(game.nearMissCount, 1);
+
+  // Crossing into LV.2 initiates smooth themeBlend < 1 and finishes within 0.65s
+  game.hazards = [];
+  game.bonusScore += 800;
+  game.update(0.016);
+  assert.equal(game.themeIndex, 1);
+  assert.equal(game.prevThemeIndex, 0);
+  assert.equal(game.themeBlend, 0);
+  for (let i = 0; i < 20; i++) game.update(0.05);
+  assert.equal(game.themeBlend, 1);
+
+  // Beat pulse is cleanly bounded in [0, 1]
+  const pulse = game.audio.getBeatPulse();
+  assert.ok(pulse >= 0 && pulse <= 1);
 });

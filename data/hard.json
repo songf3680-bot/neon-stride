@@ -1,0 +1,2806 @@
+{
+  "schemaVersion": 1,
+  "difficulty": "hard",
+  "label": "烈焰极限 · 复合连段",
+  "speed": 360,
+  "physics": {
+    "maxJumpDistance": 220,
+    "maxJumpHeight": 120,
+    "minSafetyGap": 140
+  },
+  "levels": [
+    {
+      "id": "hard-001",
+      "tag": "hard/drone-gates",
+      "title": "无人机封锁",
+      "hint": "无人机下方要持续滑铲，通过后再起身。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "drone_gauntlet",
+          "startX": 0,
+          "endX": 1158,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1158,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 603,
+              "y": 286,
+              "w": 220,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 3,
+              "kind": "drone",
+              "x": 318.25,
+              "y": 308,
+              "w": 42,
+              "h": 24,
+              "baseY": 308,
+              "bobAmp": 4,
+              "bobPhase": 3.3666336372329124
+            },
+            {
+              "id": 4,
+              "kind": "drone",
+              "x": 712,
+              "y": 306,
+              "w": 42,
+              "h": 24,
+              "baseY": 306,
+              "bobAmp": 4,
+              "bobPhase": 3.1915090203496854
+            }
+          ],
+          "orbs": [
+            {
+              "id": 5,
+              "x": 302.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 336.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 370.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 641,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 677,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 713,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 11,
+              "x": 749,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "slide_gate_run",
+          "startX": 1158,
+          "endX": 2296.25,
+          "platforms": [
+            {
+              "id": 12,
+              "x": 1158,
+              "y": 368,
+              "w": 1138.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 13,
+              "kind": "laser_low",
+              "x": 1476.25,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 14,
+              "kind": "spike",
+              "x": 1944.5,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 15,
+              "x": 1468.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 16,
+              "x": 1496.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1524.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1552.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1906.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1957.5,
+              "y": 286,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 2008.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "warmup_hurdles",
+          "startX": 2296.25,
+          "endX": 3385,
+          "platforms": [
+            {
+              "id": 22,
+              "x": 2296.25,
+              "y": 368,
+              "w": 1088.75,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 23,
+              "kind": "spike",
+              "x": 2614.5,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 24,
+              "kind": "spike",
+              "x": 3033.25,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 25,
+              "x": 2570.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 26,
+              "x": 2599,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 27,
+              "x": 2627.5,
+              "y": 282,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 28,
+              "x": 2656,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2684.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-002",
+      "tag": "hard/dive-combo",
+      "title": "坠轨连段",
+      "hint": "在悬轨护栏前主动下坠，回地面后接滑铲。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "drop_dive_combo",
+          "startX": 0,
+          "endX": 963.25,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 963.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 318.25,
+              "y": 286,
+              "w": 310,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 3,
+              "kind": "barrier",
+              "x": 498.04999999999995,
+              "y": 240,
+              "w": 38,
+              "h": 46,
+              "baseY": 240,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 4,
+              "x": 344.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 5,
+              "x": 380.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 416.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 426.04999999999995,
+              "y": 312,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 464.04999999999995,
+              "y": 330,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 504.04999999999995,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 544.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 11,
+              "x": 584.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 12,
+              "x": 624.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "slide_gate_run",
+          "startX": 963.25,
+          "endX": 2101.5,
+          "platforms": [
+            {
+              "id": 13,
+              "x": 963.25,
+              "y": 368,
+              "w": 1138.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 14,
+              "kind": "laser_low",
+              "x": 1281.5,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 15,
+              "kind": "spike",
+              "x": 1749.75,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 16,
+              "x": 1273.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1301.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1329.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1357.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1711.75,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1762.75,
+              "y": 286,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1813.75,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "abyss_hop",
+          "startX": 2101.5,
+          "endX": 3225.25,
+          "platforms": [
+            {
+              "id": 23,
+              "x": 2101.5,
+              "y": 368,
+              "w": 318.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 24,
+              "x": 2521.75,
+              "y": 368,
+              "w": 703.5,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 25,
+              "kind": "spike",
+              "x": 2890.25,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 26,
+              "x": 2399.75,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 27,
+              "x": 2435.25,
+              "y": 289.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 28,
+              "x": 2470.75,
+              "y": 272,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2506.25,
+              "y": 289.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 2541.75,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-003",
+      "tag": "hard/three-dimensional",
+      "title": "立体穿插",
+      "hint": "栈桥、双层轨与悬轨连续切换，别抢跳。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "sky_bridge_over_abyss",
+          "startX": 0,
+          "endX": 1364.5,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 318.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 381.25,
+              "y": 286,
+              "w": 259,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 3,
+              "x": 711.25,
+              "y": 368,
+              "w": 653.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [],
+          "orbs": [
+            {
+              "id": 4,
+              "x": 296.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 5,
+              "x": 344.75,
+              "y": 254,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 393.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 421.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 465.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 509.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 553.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "double_tier_climb",
+          "startX": 1364.5,
+          "endX": 2403.7200000000003,
+          "platforms": [
+            {
+              "id": 11,
+              "x": 1364.5,
+              "y": 368,
+              "w": 1039.22,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 12,
+              "x": 1666,
+              "y": 286,
+              "w": 223,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 13,
+              "x": 1808.72,
+              "y": 204,
+              "w": 260,
+              "h": 14,
+              "oneWay": true,
+              "tier": 2
+            }
+          ],
+          "hazards": [
+            {
+              "id": 14,
+              "kind": "barrier",
+              "x": 1694,
+              "y": 324,
+              "w": 42,
+              "h": 44,
+              "baseY": 324,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 15,
+              "x": 1598,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 16,
+              "x": 1640,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1682,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1746.72,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1784.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1822.72,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1844.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1882.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 23,
+              "x": 1920.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 24,
+              "x": 1958.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 25,
+              "x": 1996.72,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "rail_choice",
+          "startX": 2403.7200000000003,
+          "endX": 3578.2200000000003,
+          "platforms": [
+            {
+              "id": 26,
+              "x": 2403.7200000000003,
+              "y": 368,
+              "w": 1174.5,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 27,
+              "x": 2721.9700000000003,
+              "y": 286,
+              "w": 538,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 28,
+              "kind": "barrier",
+              "x": 2745.9700000000003,
+              "y": 326,
+              "w": 42,
+              "h": 42,
+              "baseY": 326,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 29,
+              "kind": "laser_low",
+              "x": 3122.9700000000003,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 30,
+              "x": 2643.9700000000003,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 2690.9700000000003,
+              "y": 258,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 32,
+              "x": 2737.9700000000003,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 33,
+              "x": 2767.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 34,
+              "x": 2856.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 35,
+              "x": 2945.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 36,
+              "x": 3034.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 37,
+              "x": 3123.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-004",
+      "tag": "hard/apex-chain",
+      "title": "终局连奏",
+      "hint": "无人机、悬轨下坠与双层攀升依次压上。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "drone_gauntlet",
+          "startX": 0,
+          "endX": 1158,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1158,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 603,
+              "y": 286,
+              "w": 220,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 3,
+              "kind": "drone",
+              "x": 318.25,
+              "y": 308,
+              "w": 42,
+              "h": 24,
+              "baseY": 308,
+              "bobAmp": 4,
+              "bobPhase": 5.332846015219218
+            },
+            {
+              "id": 4,
+              "kind": "drone",
+              "x": 712,
+              "y": 306,
+              "w": 42,
+              "h": 24,
+              "baseY": 306,
+              "bobAmp": 4,
+              "bobPhase": 6.0186041787021525
+            }
+          ],
+          "orbs": [
+            {
+              "id": 5,
+              "x": 302.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 336.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 370.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 641,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 677,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 713,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 11,
+              "x": 749,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drop_dive_combo",
+          "startX": 1158,
+          "endX": 2121.25,
+          "platforms": [
+            {
+              "id": 12,
+              "x": 1158,
+              "y": 368,
+              "w": 963.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 13,
+              "x": 1476.25,
+              "y": 286,
+              "w": 310,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 14,
+              "kind": "barrier",
+              "x": 1656.05,
+              "y": 240,
+              "w": 38,
+              "h": 46,
+              "baseY": 240,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 15,
+              "x": 1502.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 16,
+              "x": 1538.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1574.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1584.05,
+              "y": 312,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1622.05,
+              "y": 330,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1662.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1702.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1742.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 23,
+              "x": 1782.05,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "double_tier_climb",
+          "startX": 2121.25,
+          "endX": 3160.47,
+          "platforms": [
+            {
+              "id": 24,
+              "x": 2121.25,
+              "y": 368,
+              "w": 1039.2199999999998,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 25,
+              "x": 2422.75,
+              "y": 286,
+              "w": 223,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 26,
+              "x": 2565.47,
+              "y": 204,
+              "w": 260,
+              "h": 14,
+              "oneWay": true,
+              "tier": 2
+            }
+          ],
+          "hazards": [
+            {
+              "id": 27,
+              "kind": "barrier",
+              "x": 2450.75,
+              "y": 324,
+              "w": 42,
+              "h": 44,
+              "baseY": 324,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 28,
+              "x": 2354.75,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2396.75,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 2438.75,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 2503.47,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 32,
+              "x": 2541.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 33,
+              "x": 2579.47,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 34,
+              "x": 2601.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 35,
+              "x": 2639.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 36,
+              "x": 2677.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 37,
+              "x": 2715.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 38,
+              "x": 2753.47,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-005",
+      "tag": "hard/four-gate-lockdown",
+      "title": "四重封锁",
+      "hint": "低激光、无人机、空中栈桥与尖刺连续衔接，保持滑铲节奏。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "slide_gate_run",
+          "startX": 0,
+          "endX": 1138.25,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1138.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 2,
+              "kind": "laser_low",
+              "x": 318.25,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 3,
+              "kind": "spike",
+              "x": 786.5,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 4,
+              "x": 310.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 5,
+              "x": 338.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 366.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 394.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 748.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 799.5,
+              "y": 286,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 850.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drone_gauntlet",
+          "startX": 1138.25,
+          "endX": 2296.25,
+          "platforms": [
+            {
+              "id": 11,
+              "x": 1138.25,
+              "y": 368,
+              "w": 1158,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 12,
+              "x": 1741.25,
+              "y": 286,
+              "w": 220,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 13,
+              "kind": "drone",
+              "x": 1456.5,
+              "y": 308,
+              "w": 42,
+              "h": 24,
+              "baseY": 308,
+              "bobAmp": 4,
+              "bobPhase": 2.4431754123140275
+            },
+            {
+              "id": 14,
+              "kind": "drone",
+              "x": 1850.25,
+              "y": 306,
+              "w": 42,
+              "h": 24,
+              "baseY": 306,
+              "bobAmp": 4,
+              "bobPhase": 2.2299064836413924
+            }
+          ],
+          "orbs": [
+            {
+              "id": 15,
+              "x": 1440.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 16,
+              "x": 1474.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1508.5,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1779.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1815.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1851.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1887.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "sky_bridge_over_abyss",
+          "startX": 2296.25,
+          "endX": 3660.75,
+          "platforms": [
+            {
+              "id": 22,
+              "x": 2296.25,
+              "y": 368,
+              "w": 318.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 23,
+              "x": 2677.5,
+              "y": 286,
+              "w": 259,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 24,
+              "x": 3007.5,
+              "y": 368,
+              "w": 653.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [],
+          "orbs": [
+            {
+              "id": 25,
+              "x": 2592.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 26,
+              "x": 2641,
+              "y": 254,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 27,
+              "x": 2689.5,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 28,
+              "x": 2717.5,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2761.5,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 2805.5,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 2849.5,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "warmup_hurdles",
+          "startX": 3660.75,
+          "endX": 4749.5,
+          "platforms": [
+            {
+              "id": 32,
+              "x": 3660.75,
+              "y": 368,
+              "w": 1088.75,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 33,
+              "kind": "spike",
+              "x": 3979,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 34,
+              "kind": "spike",
+              "x": 4397.75,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 35,
+              "x": 3935,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 36,
+              "x": 3963.5,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 37,
+              "x": 3992,
+              "y": 282,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 38,
+              "x": 4020.5,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 39,
+              "x": 4049,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-006",
+      "tag": "hard/rail-dive-gap",
+      "title": "悬轨折返",
+      "hint": "走上悬轨后从护栏前下坠，越崖并滑过最后的低激光。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "rail_choice",
+          "startX": 0,
+          "endX": 1174.5,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1174.5,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 318.25,
+              "y": 286,
+              "w": 538,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 3,
+              "kind": "barrier",
+              "x": 342.25,
+              "y": 326,
+              "w": 42,
+              "h": 42,
+              "baseY": 326,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 4,
+              "kind": "laser_low",
+              "x": 719.25,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 5,
+              "x": 240.25,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 287.25,
+              "y": 258,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 334.25,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 364.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 453.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 542.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 11,
+              "x": 631.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 12,
+              "x": 720.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drop_dive_combo",
+          "startX": 1174.5,
+          "endX": 2137.75,
+          "platforms": [
+            {
+              "id": 13,
+              "x": 1174.5,
+              "y": 368,
+              "w": 963.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 14,
+              "x": 1492.75,
+              "y": 286,
+              "w": 310,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 15,
+              "kind": "barrier",
+              "x": 1672.55,
+              "y": 240,
+              "w": 38,
+              "h": 46,
+              "baseY": 240,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 16,
+              "x": 1518.75,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1554.75,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1590.75,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1600.55,
+              "y": 312,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1638.55,
+              "y": 330,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1678.55,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1718.55,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 23,
+              "x": 1758.55,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 24,
+              "x": 1798.55,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "abyss_hop",
+          "startX": 2137.75,
+          "endX": 3254.5,
+          "platforms": [
+            {
+              "id": 25,
+              "x": 2137.75,
+              "y": 368,
+              "w": 318.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 26,
+              "x": 2551,
+              "y": 368,
+              "w": 703.5,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 27,
+              "kind": "spike",
+              "x": 2919.5,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 28,
+              "x": 2436,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2469.75,
+              "y": 289.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 2503.5,
+              "y": 272,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 2537.25,
+              "y": 289.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 32,
+              "x": 2571,
+              "y": 342,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "slide_gate_run",
+          "startX": 3254.5,
+          "endX": 4392.75,
+          "platforms": [
+            {
+              "id": 33,
+              "x": 3254.5,
+              "y": 368,
+              "w": 1138.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 34,
+              "kind": "laser_low",
+              "x": 3572.75,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 35,
+              "kind": "spike",
+              "x": 4041,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 36,
+              "x": 3564.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 37,
+              "x": 3592.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 38,
+              "x": 3620.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 39,
+              "x": 3648.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 40,
+              "x": 4003,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 41,
+              "x": 4054,
+              "y": 286,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 42,
+              "x": 4105,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-007",
+      "tag": "hard/climb-and-dive",
+      "title": "攀升与俯冲",
+      "hint": "先跳过尖刺，再攀升双层高台，最后处理无人机与下坠连段。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "warmup_hurdles",
+          "startX": 0,
+          "endX": 1088.75,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1088.75,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 2,
+              "kind": "spike",
+              "x": 318.25,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 3,
+              "kind": "spike",
+              "x": 737,
+              "y": 320,
+              "w": 28,
+              "h": 48,
+              "baseY": 320,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 4,
+              "x": 274.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 5,
+              "x": 302.75,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 331.25,
+              "y": 282,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 359.75,
+              "y": 297.5,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 388.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "double_tier_climb",
+          "startX": 1088.75,
+          "endX": 2127.9700000000003,
+          "platforms": [
+            {
+              "id": 9,
+              "x": 1088.75,
+              "y": 368,
+              "w": 1039.22,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 10,
+              "x": 1390.25,
+              "y": 286,
+              "w": 223,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 11,
+              "x": 1532.97,
+              "y": 204,
+              "w": 260,
+              "h": 14,
+              "oneWay": true,
+              "tier": 2
+            }
+          ],
+          "hazards": [
+            {
+              "id": 12,
+              "kind": "barrier",
+              "x": 1418.25,
+              "y": 324,
+              "w": 42,
+              "h": 44,
+              "baseY": 324,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 13,
+              "x": 1322.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 14,
+              "x": 1364.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 15,
+              "x": 1406.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 16,
+              "x": 1470.97,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1508.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1546.97,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1568.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1606.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1644.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1682.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 23,
+              "x": 1720.97,
+              "y": 180,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drone_gauntlet",
+          "startX": 2127.9700000000003,
+          "endX": 3285.9700000000003,
+          "platforms": [
+            {
+              "id": 24,
+              "x": 2127.9700000000003,
+              "y": 368,
+              "w": 1158,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 25,
+              "x": 2730.9700000000003,
+              "y": 286,
+              "w": 220,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 26,
+              "kind": "drone",
+              "x": 2446.2200000000003,
+              "y": 308,
+              "w": 42,
+              "h": 24,
+              "baseY": 308,
+              "bobAmp": 4,
+              "bobPhase": 2.1949926504600996
+            },
+            {
+              "id": 27,
+              "kind": "drone",
+              "x": 2839.9700000000003,
+              "y": 306,
+              "w": 42,
+              "h": 24,
+              "baseY": 306,
+              "bobAmp": 4,
+              "bobPhase": 1.1573513580438475
+            }
+          ],
+          "orbs": [
+            {
+              "id": 28,
+              "x": 2430.2200000000003,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2464.2200000000003,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 2498.2200000000003,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 2768.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 32,
+              "x": 2804.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 33,
+              "x": 2840.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 34,
+              "x": 2876.9700000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drop_dive_combo",
+          "startX": 3285.9700000000003,
+          "endX": 4249.22,
+          "platforms": [
+            {
+              "id": 35,
+              "x": 3285.9700000000003,
+              "y": 368,
+              "w": 963.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 36,
+              "x": 3604.2200000000003,
+              "y": 286,
+              "w": 310,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 37,
+              "kind": "barrier",
+              "x": 3784.0200000000004,
+              "y": 240,
+              "w": 38,
+              "h": 46,
+              "baseY": 240,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 38,
+              "x": 3630.2200000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 39,
+              "x": 3666.2200000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 40,
+              "x": 3702.2200000000003,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 41,
+              "x": 3712.0200000000004,
+              "y": 312,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 42,
+              "x": 3750.0200000000004,
+              "y": 330,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 43,
+              "x": 3790.0200000000004,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 44,
+              "x": 3830.0200000000004,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 45,
+              "x": 3870.0200000000004,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 46,
+              "x": 3910.0200000000004,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hard-008",
+      "tag": "hard/apex-gauntlet",
+      "title": "极限全餐",
+      "hint": "无人机开场，接空中栈桥与滑铲，最后从悬轨俯冲落地。",
+      "difficulty": "hard",
+      "speed": 360,
+      "chunks": [
+        {
+          "name": "drone_gauntlet",
+          "startX": 0,
+          "endX": 1158,
+          "platforms": [
+            {
+              "id": 1,
+              "x": 0,
+              "y": 368,
+              "w": 1158,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 2,
+              "x": 603,
+              "y": 286,
+              "w": 220,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 3,
+              "kind": "drone",
+              "x": 318.25,
+              "y": 308,
+              "w": 42,
+              "h": 24,
+              "baseY": 308,
+              "bobAmp": 4,
+              "bobPhase": 0.8413389628591441
+            },
+            {
+              "id": 4,
+              "kind": "drone",
+              "x": 712,
+              "y": 306,
+              "w": 42,
+              "h": 24,
+              "baseY": 306,
+              "bobAmp": 4,
+              "bobPhase": 5.1895700714296344
+            }
+          ],
+          "orbs": [
+            {
+              "id": 5,
+              "x": 302.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 6,
+              "x": 336.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 7,
+              "x": 370.25,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 8,
+              "x": 641,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 9,
+              "x": 677,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 10,
+              "x": 713,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 11,
+              "x": 749,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "sky_bridge_over_abyss",
+          "startX": 1158,
+          "endX": 2522.5,
+          "platforms": [
+            {
+              "id": 12,
+              "x": 1158,
+              "y": 368,
+              "w": 318.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 13,
+              "x": 1539.25,
+              "y": 286,
+              "w": 259,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            },
+            {
+              "id": 14,
+              "x": 1869.25,
+              "y": 368,
+              "w": 653.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 15,
+              "kind": "spike",
+              "x": 2204.25,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 16,
+              "x": 1454.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 17,
+              "x": 1502.75,
+              "y": 254,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 18,
+              "x": 1551.25,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 19,
+              "x": 1579.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 20,
+              "x": 1623.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 21,
+              "x": 1667.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 22,
+              "x": 1711.25,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "slide_gate_run",
+          "startX": 2522.5,
+          "endX": 3660.75,
+          "platforms": [
+            {
+              "id": 23,
+              "x": 2522.5,
+              "y": 368,
+              "w": 1138.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            }
+          ],
+          "hazards": [
+            {
+              "id": 24,
+              "kind": "laser_low",
+              "x": 2840.75,
+              "y": 302,
+              "w": 83,
+              "h": 30,
+              "baseY": 302,
+              "bobAmp": 0,
+              "bobPhase": 0
+            },
+            {
+              "id": 25,
+              "kind": "spike",
+              "x": 3309,
+              "y": 334,
+              "w": 26,
+              "h": 34,
+              "baseY": 334,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 26,
+              "x": 2832.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 27,
+              "x": 2860.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 28,
+              "x": 2888.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 29,
+              "x": 2916.75,
+              "y": 350,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 30,
+              "x": 3271,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 31,
+              "x": 3322,
+              "y": 286,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 32,
+              "x": 3373,
+              "y": 344,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        },
+        {
+          "name": "drop_dive_combo",
+          "startX": 3660.75,
+          "endX": 4624,
+          "platforms": [
+            {
+              "id": 33,
+              "x": 3660.75,
+              "y": 368,
+              "w": 963.25,
+              "h": 72,
+              "oneWay": false,
+              "tier": 0
+            },
+            {
+              "id": 34,
+              "x": 3979,
+              "y": 286,
+              "w": 310,
+              "h": 14,
+              "oneWay": true,
+              "tier": 1
+            }
+          ],
+          "hazards": [
+            {
+              "id": 35,
+              "kind": "barrier",
+              "x": 4158.8,
+              "y": 240,
+              "w": 38,
+              "h": 46,
+              "baseY": 240,
+              "bobAmp": 0,
+              "bobPhase": 0
+            }
+          ],
+          "orbs": [
+            {
+              "id": 36,
+              "x": 4005,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 37,
+              "x": 4041,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 38,
+              "x": 4077,
+              "y": 262,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 39,
+              "x": 4086.8,
+              "y": 312,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 40,
+              "x": 4124.8,
+              "y": 330,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 41,
+              "x": 4164.8,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 42,
+              "x": 4204.8,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 43,
+              "x": 4244.8,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            },
+            {
+              "id": 44,
+              "x": 4284.8,
+              "y": 346,
+              "radius": 9,
+              "collected": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

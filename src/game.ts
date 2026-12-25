@@ -1,5 +1,6 @@
 import { SynthAudio } from './audio.ts';
 import { ChunkGenerator } from './chunks.ts';
+import { getSkinById, isValidSkinId, resolveSkinColors, SKINS, type SkinDef } from './skins.ts';
 import { loadSaveData, persistSaveData } from './storage.ts';
 import {
   PHYSICS,
@@ -17,6 +18,7 @@ import {
   type Rect,
   type RunSummary,
   type SaveData,
+  type SkinId,
   type ThemePalette,
 } from './types.ts';
 
@@ -110,8 +112,11 @@ export class NeonRunnerGame {
   public bonusScore = 0;
   public runEnergy = 0;
   public themeIndex = 0;
+  public prevThemeIndex = 0;
+  public themeBlend = 1;
   public nextApexMilestone: number = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
   public tierFlashTimer = 0;
+  public nearMissCount = 0;
 
   // Reward mechanics: combo multiplier + 10-orb timed Neon Shield / Overcharge bonus
   public shieldCharge = 0;
@@ -146,6 +151,7 @@ export class NeonRunnerGame {
   private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
   private heldStateProvider: (() => { jumpHeld: boolean; downHeld: boolean }) | null = null;
   private jumpHeldAtPause = false;
+  private readonly grazedHazardIds = new Set<number>();
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -191,6 +197,88 @@ export class NeonRunnerGame {
     return THEMES[Math.min(this.themeIndex, THEMES.length - 1)];
   }
 
+  public shouldShowTutorialHints(): boolean {
+    return this.state === 'PLAYING' && !this.save.seenTutorial && this.runTime <= 12;
+  }
+
+  public getEquippedSkin(): SkinDef {
+    return getSkinById(this.save.equippedSkin);
+  }
+
+  public getNextUnlockableSkin(): SkinDef | null {
+    let next: SkinDef | null = null;
+    for (const skin of SKINS) {
+      if (this.save.unlockedSkins.includes(skin.id)) continue;
+      if (!next || skin.cost < next.cost) {
+        next = skin;
+      }
+    }
+    return next;
+  }
+
+  public hasAffordableSkin(): boolean {
+    const next = this.getNextUnlockableSkin();
+    return next !== null && this.save.totalEnergy >= next.cost;
+  }
+
+  public selectOrBuySkin(
+    skinId: SkinId,
+  ): { ok: boolean; status: 'equipped' | 'unlocked' | 'insufficient' | 'invalid'; skin?: SkinDef } {
+    if (!isValidSkinId(skinId)) {
+      return { ok: false, status: 'invalid' };
+    }
+    const skin = getSkinById(skinId);
+    const alreadyUnlocked = this.save.unlockedSkins.includes(skinId);
+
+    if (alreadyUnlocked) {
+      if (this.save.equippedSkin !== skinId) {
+        this.save = { ...this.save, equippedSkin: skinId };
+        persistSaveData(this.save);
+        this.hooks.onSaveChange(this.save);
+      }
+      this.audio.unlock();
+      this.audio.playUiClick();
+      const colors = resolveSkinColors(skin, this.getCurrentTheme());
+      this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, colors.primary, 10, 'square');
+      return { ok: true, status: 'equipped', skin };
+    }
+
+    if (this.save.totalEnergy < skin.cost) {
+      return { ok: false, status: 'insufficient', skin };
+    }
+
+    this.save = {
+      ...this.save,
+      totalEnergy: this.save.totalEnergy - skin.cost,
+      unlockedSkins: [...this.save.unlockedSkins, skinId],
+      equippedSkin: skinId,
+    };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
+    this.audio.unlock();
+    this.audio.playReward();
+
+    const colors = resolveSkinColors(skin, this.getCurrentTheme());
+    const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
+    const py = this.player.y - 26;
+    this.spawnBurst(px, py, colors.primary, 16, 'shard');
+    this.particles.push({
+      x: px,
+      y: py,
+      vx: 0,
+      vy: 0,
+      size: 16,
+      color: colors.primary,
+      alpha: 1,
+      life: 0.36,
+      maxLife: 0.36,
+      shape: 'ring',
+      rotation: 0,
+      vRot: 0,
+    });
+    return { ok: true, status: 'unlocked', skin };
+  }
+
   public getScore(): number {
     return Math.floor(this.distanceScore + this.bonusScore);
   }
@@ -222,8 +310,12 @@ export class NeonRunnerGame {
     this.runEnergy = 0;
     this.speed = PHYSICS.BASE_SPEED * 0.85;
     this.themeIndex = 0;
+    this.prevThemeIndex = 0;
+    this.themeBlend = 1;
     this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
     this.tierFlashTimer = 0;
+    this.nearMissCount = 0;
+    this.grazedHazardIds.clear();
     this.shieldTimer = 0;
     this.shieldCharge = 0;
     this.invulnTimer = 0;
@@ -334,8 +426,12 @@ export class NeonRunnerGame {
     this.bonusScore = 0;
     this.runEnergy = 0;
     this.themeIndex = 0;
+    this.prevThemeIndex = 0;
+    this.themeBlend = 1;
     this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
     this.tierFlashTimer = 0;
+    this.nearMissCount = 0;
+    this.grazedHazardIds.clear();
 
     this.shieldCharge = 0;
     this.shieldTimer = 0;
@@ -424,6 +520,7 @@ export class NeonRunnerGame {
 
     // Both keyboard hold and touch swipe-and-hold keep sliding active until released.
     this.player.downHeld = true;
+    this.player.landSlideSource = source;
 
     if (this.player.grounded) {
       if (this.player.standingOneWay && this.player.standingPlatformId !== null) {
@@ -548,22 +645,82 @@ export class NeonRunnerGame {
     this.updatePlaying(dt);
   }
 
+  private emitSkinTrail(dt: number, interval: number, alpha: number): void {
+    this.trailAccumulator += dt;
+    if (this.trailAccumulator < interval) return;
+    this.trailAccumulator = 0;
+
+    const box = this.getPlayerVisualRect();
+    this.afterimages.push({
+      x: box.x,
+      y: box.y + box.h,
+      w: box.w,
+      h: box.h,
+      sliding: this.player.sliding,
+      alpha,
+    });
+
+    const skin = this.getEquippedSkin();
+    if (skin.trailStyle === 'prism') return;
+
+    const colors = resolveSkinColors(skin, this.getCurrentTheme());
+    const emitX = box.x + 2;
+    const emitY = box.y + box.h * (0.35 + Math.random() * 0.45);
+
+    if (skin.trailStyle === 'spark') {
+      this.particles.push({
+        x: emitX,
+        y: emitY,
+        vx: -this.speed * 0.55 - Math.random() * 90,
+        vy: (Math.random() - 0.5) * 90,
+        size: 3.5 + Math.random() * 2,
+        color: Math.random() < 0.5 ? colors.primary : colors.visor,
+        alpha: 0.95,
+        life: 0.2,
+        maxLife: 0.2,
+        shape: 'shard',
+        rotation: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 14,
+      });
+    } else if (skin.trailStyle === 'solar') {
+      this.particles.push({
+        x: emitX,
+        y: emitY,
+        vx: -this.speed * 0.4 - Math.random() * 50,
+        vy: -15 + (Math.random() - 0.5) * 40,
+        size: 4 + Math.random() * 3,
+        color: Math.random() < 0.6 ? colors.primary : colors.secondary,
+        alpha: 0.9,
+        life: 0.26,
+        maxLife: 0.26,
+        shape: 'square',
+        rotation: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 8,
+      });
+    } else if (skin.trailStyle === 'holo' && Math.random() < 0.65) {
+      this.particles.push({
+        x: emitX,
+        y: emitY,
+        vx: -this.speed * 0.35,
+        vy: (Math.random() - 0.5) * 24,
+        size: 3 + Math.random() * 2,
+        color: colors.secondary,
+        alpha: 0.8,
+        life: 0.28,
+        maxLife: 0.28,
+        shape: 'square',
+        rotation: 0,
+        vRot: 0,
+      });
+    }
+  }
+
   private updateTitleDemo(dt: number): void {
     const dx = this.speed * dt;
     this.worldScroll += dx;
     this.player.runCycle += dt * 9;
-    this.trailAccumulator += dt;
-    if (this.trailAccumulator >= 0.05) {
-      this.trailAccumulator = 0;
-      this.afterimages.push({
-        x: this.player.x,
-        y: this.player.y,
-        w: WORLD.PLAYER_STAND_W,
-        h: WORLD.PLAYER_STAND_H,
-        sliding: false,
-        alpha: 0.35,
-      });
-    }
+    this.emitSkinTrail(dt, 0.05, 0.35);
+    this.updateParticles(dt, dx * 0.35);
     this.updateAfterimages(dt, dx);
   }
 
@@ -580,6 +737,13 @@ export class NeonRunnerGame {
 
     if (this.tierFlashTimer > 0) {
       this.tierFlashTimer = Math.max(0, this.tierFlashTimer - dt);
+    }
+    if (this.themeBlend < 1) {
+      this.themeBlend = Math.min(1, this.themeBlend + dt / 0.6);
+    }
+    if (!this.save.seenTutorial && this.runTime > 12) {
+      this.save = { ...this.save, seenTutorial: true };
+      persistSaveData(this.save);
     }
 
     // 2. Scroll world entities leftward
@@ -673,19 +837,7 @@ export class NeonRunnerGame {
       }
     }
 
-    this.trailAccumulator += dt;
-    if (this.trailAccumulator >= 0.036) {
-      this.trailAccumulator = 0;
-      const box = this.getPlayerVisualRect();
-      this.afterimages.push({
-        x: box.x,
-        y: box.y + box.h,
-        w: box.w,
-        h: box.h,
-        sliding: this.player.sliding,
-        alpha: 0.34,
-      });
-    }
+    this.emitSkinTrail(dt, 0.036, 0.34);
 
     this.updateParticles(dt, dx * 0.35);
     this.updateAfterimages(dt, dx);
@@ -708,13 +860,17 @@ export class NeonRunnerGame {
         this.triggerGameOver();
         return;
       }
+    } else {
+      this.checkNearMisses();
     }
 
     // 10. Check difficulty tier transition (background color change = difficulty + speed step-up!)
     const currentScore = this.getScore();
     const targetTierIdx = getDifficultyIndexForScore(currentScore);
     if (targetTierIdx > this.themeIndex) {
+      this.prevThemeIndex = this.themeIndex;
       this.themeIndex = targetTierIdx;
+      this.themeBlend = 0;
       this.tierFlashTimer = 0.55;
       const tier = this.getCurrentTheme();
       this.audio.setBgmTier(this.themeIndex);
@@ -802,7 +958,7 @@ export class NeonRunnerGame {
         );
 
         if (this.player.landSlideBuffered || (this.player.downHeld && !landedPlatform.oneWay)) {
-          const src = this.player.landSlideBuffered ? this.player.landSlideSource : 'keyboard';
+          const src = this.player.landSlideSource;
           this.player.landSlideBuffered = false;
           if (!landedPlatform.oneWay) {
             this.enterSlide(src);
@@ -906,6 +1062,32 @@ export class NeonRunnerGame {
       if (rectsOverlap(pickupBox, orbRect)) {
         o.collected = true;
         this.collectOrbReward(o.x, o.y);
+      }
+    }
+  }
+
+  private checkNearMisses(): void {
+    if (this.invulnTimer > 0) return;
+    const vis = this.getPlayerVisualRect();
+    const m = PHYSICS.NEAR_MISS_MARGIN;
+    const grazeBox: Rect = {
+      x: vis.x - m,
+      y: vis.y - m,
+      w: vis.w + m * 2,
+      h: vis.h + m * 2,
+    };
+    const theme = this.getCurrentTheme();
+    for (const h of this.hazards) {
+      if (this.grazedHazardIds.has(h.id)) continue;
+      if (rectsOverlap(grazeBox, { x: h.x, y: h.y, w: h.w, h: h.h })) {
+        this.grazedHazardIds.add(h.id);
+        this.nearMissCount += 1;
+        this.bonusScore += PHYSICS.NEAR_MISS_BONUS;
+        this.audio.playCloseCall();
+        const px = vis.x + vis.w / 2;
+        const py = vis.y - 8;
+        this.spawnBurst(px, py + 12, theme.primary, 5, 'square');
+        this.spawnFloatingText(px, py, `CLOSE CALL +${PHYSICS.NEAR_MISS_BONUS}`, '#7df9ff', 1.05);
       }
     }
   }

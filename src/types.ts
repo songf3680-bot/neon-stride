@@ -1,5 +1,7 @@
 export type GameState = 'TITLE' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
+export type SkinId = 'default' | 'volt' | 'crimson' | 'solar' | 'ghost';
+
 export type InputSource = 'keyboard' | 'touch';
 
 export type InputReleaseReason = 'user' | 'system';
@@ -106,6 +108,9 @@ export interface SaveData {
   bestScore: number;
   totalEnergy: number;
   muted: boolean;
+  unlockedSkins: SkinId[];
+  equippedSkin: SkinId;
+  seenTutorial: boolean;
 }
 
 export interface RunSummary {
@@ -163,6 +168,8 @@ export const PHYSICS = {
   SHIELD_INVULN_DURATION: 0.95,
   COMBO_WINDOW: 2.6,
   MAX_COMBO_MULTIPLIER: 4,
+  NEAR_MISS_BONUS: 30,
+  NEAR_MISS_MARGIN: 10,
   APEX_MILESTONE_STEP: 1000,
 } as const;
 

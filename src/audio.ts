@@ -89,6 +89,7 @@ export class SynthAudio {
   private bgmNextNoteTime = 0;
   private bgmTimerId: number | null = null;
   private tabHidden = false;
+  private lastKickTime = -10;
 
   constructor(initialMuted = false) {
     this.muted = initialMuted;
@@ -511,6 +512,7 @@ export class SynthAudio {
   }
 
   private playKick(ctx: AudioContext, dest: AudioNode, time: number, isMenu: boolean): void {
+    this.lastKickTime = time;
     this.triggerSidechainPump(time, isMenu);
 
     // Warm punchy analog kick body
@@ -1015,6 +1017,34 @@ export class SynthAudio {
     gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.23);
+  }
+
+  public getBeatPulse(): number {
+    if (this.muted || this.tabHidden || !this.ctx || this.ctx.state !== 'running') {
+      return 0;
+    }
+    const elapsed = this.ctx.currentTime - this.lastKickTime;
+    if (elapsed < 0 || elapsed > 0.24) return 0;
+    const norm = 1 - elapsed / 0.24;
+    return norm * norm;
+  }
+
+  public playCloseCall(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(1110, now + 0.08);
+    gain.gain.setValueAtTime(0.095, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.1);
   }
 
   public playUiClick(): void {

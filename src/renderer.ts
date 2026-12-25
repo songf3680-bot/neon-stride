@@ -1,5 +1,39 @@
 import type { NeonRunnerGame } from './game.ts';
-import { PHYSICS, WORLD, type EnergyOrb, type Hazard, type Platform, type ThemePalette } from './types.ts';
+import { resolveSkinColors } from './skins.ts';
+import { PHYSICS, THEMES, WORLD, type EnergyOrb, type Hazard, type Platform, type ThemePalette } from './types.ts';
+
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
+}
+
+function getBlendedTheme(game: NeonRunnerGame): ThemePalette {
+  const curr = game.getCurrentTheme();
+  if (game.themeBlend >= 1 || game.prevThemeIndex === game.themeIndex) {
+    return curr;
+  }
+  const prev = THEMES[Math.min(game.prevThemeIndex, THEMES.length - 1)];
+  const t = game.themeBlend;
+  return {
+    ...curr,
+    bgTop: lerpHex(prev.bgTop, curr.bgTop, t),
+    bgBottom: lerpHex(prev.bgBottom, curr.bgBottom, t),
+    horizon: lerpHex(prev.horizon, curr.horizon, t),
+    primary: lerpHex(prev.primary, curr.primary, t),
+    secondary: lerpHex(prev.secondary, curr.secondary, t),
+    rail: lerpHex(prev.rail, curr.rail, t),
+  };
+}
 
 interface ViewportMetrics {
   cssW: number;
@@ -56,13 +90,14 @@ export class NeonRenderer {
   public render(game: NeonRunnerGame): void {
     const ctx = this.ctx;
     const { dpr, scale, viewW, viewH, offsetY } = this.metrics;
-    const theme = game.getCurrentTheme();
+    const theme = getBlendedTheme(game);
+    const beat = game.audio.getBeatPulse();
 
     ctx.save();
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
 
     // 1. Full-viewport cyber backdrop (extends seamlessly above/below playfield on mobile portrait)
-    this.drawBackdrop(ctx, game, theme, viewW, viewH, offsetY);
+    this.drawBackdrop(ctx, game, theme, viewW, viewH, offsetY, beat);
 
     // 2. Apply screen shake + playfield vertical centering
     let shakeX = 0;
@@ -105,8 +140,11 @@ export class NeonRenderer {
       this.drawPlayer(ctx, game, theme);
     }
 
-    // 8. Particles & floating reward text
+    // 8. Particles, tutorial hints & floating reward text
     this.drawParticles(ctx, game);
+    if (game.shouldShowTutorialHints()) {
+      this.drawTutorialHints(ctx, game, theme);
+    }
     this.drawFloatingTexts(ctx, game);
 
     ctx.restore();
@@ -130,6 +168,7 @@ export class NeonRenderer {
     viewW: number,
     viewH: number,
     offsetY: number,
+    beat: number,
   ): void {
     const grad = ctx.createLinearGradient(0, 0, 0, viewH);
     grad.addColorStop(0, theme.bgTop);
@@ -140,17 +179,18 @@ export class NeonRenderer {
 
     const horizonY = offsetY + WORLD.GROUND_Y;
 
-    // Soft neon horizon glow
+    // Beat-reactive neon horizon glow
+    const glowRadius = Math.max(viewW, 420) * (0.55 + beat * 0.08);
     const glow = ctx.createRadialGradient(
       viewW * 0.62,
       horizonY - 24,
       12,
       viewW * 0.62,
       horizonY - 24,
-      Math.max(viewW, 420) * 0.55,
+      glowRadius,
     );
-    glow.addColorStop(0, `${theme.horizon}30`);
-    glow.addColorStop(0.5, `${theme.primary}12`);
+    glow.addColorStop(0, beat > 0.35 ? `${theme.horizon}44` : `${theme.horizon}30`);
+    glow.addColorStop(0.5, `${theme.primary}16`);
     glow.addColorStop(1, 'transparent');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, viewW, viewH);
@@ -166,13 +206,14 @@ export class NeonRenderer {
       ctx.fillRect(sx, sy, sz, sz);
     }
 
-    // Distant wireframe cyber skyline (parallax)
-    this.drawSkyline(ctx, game.worldScroll * 0.14, horizonY, viewW, theme);
+    // Distant wireframe cyber skyline (parallax, subtly beat-reactive)
+    this.drawSkyline(ctx, game.worldScroll * 0.14, horizonY, viewW, theme, beat);
 
     // Perspective cyber grid extending below ground to the very bottom of the viewport
     ctx.save();
     ctx.strokeStyle = theme.grid;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 + beat * 0.65;
+    ctx.globalAlpha = 0.88 + beat * 0.12;
 
     // Horizontal perspective lines
     const gridBottom = viewH + 20;
@@ -205,6 +246,7 @@ export class NeonRenderer {
     horizonY: number,
     viewW: number,
     theme: ThemePalette,
+    beat: number,
   ): void {
     const blockW = 72;
     const startIdx = Math.floor(scroll / blockW) - 1;
@@ -227,9 +269,9 @@ export class NeonRenderer {
       ctx.fillRect(x, y, bW, bH);
       ctx.strokeRect(x + 0.5, y + 0.5, bW - 1, bH);
 
-      // Tiny lit neon antenna/window bar
+      // Tiny lit neon antenna/window bar pulses gently on kick
       if (hHash > 0.52) {
-        ctx.fillStyle = `${theme.secondary}44`;
+        ctx.fillStyle = beat > 0.35 ? `${theme.secondary}88` : `${theme.secondary}44`;
         ctx.fillRect(x + 8, y + 10, bW - 16, 3);
         ctx.fillStyle = 'rgba(10, 14, 32, 0.58)';
       }
@@ -279,12 +321,11 @@ export class NeonRenderer {
       ctx.fillRect(p.x, p.y, p.w, p.h);
       ctx.globalAlpha = 1;
 
-      // Glowing top rail surface
-      ctx.shadowColor = theme.rail;
-      ctx.shadowBlur = 14;
+      // Layered neon glow without costly shadowBlur
+      ctx.fillStyle = `${theme.rail}38`;
+      ctx.fillRect(p.x - 2, p.y - 3, p.w + 4, 10);
       ctx.fillStyle = theme.rail;
       ctx.fillRect(p.x, p.y, p.w, 4);
-      ctx.shadowBlur = 0;
 
       // Dashed holographic underside accent so one-way drop-through stays visually unmistakable
       ctx.strokeStyle = `${theme.rail}aa`;
@@ -328,12 +369,11 @@ export class NeonRenderer {
       }
       ctx.restore();
 
-      // Glowing neon top track
-      ctx.shadowColor = theme.primary;
-      ctx.shadowBlur = 14;
+      // Layered neon top track (zero shadowBlur for steady mobile 60fps)
+      ctx.fillStyle = `${theme.primary}33`;
+      ctx.fillRect(p.x, p.y - 3, p.w, 10);
       ctx.fillStyle = theme.primary;
       ctx.fillRect(p.x, p.y, p.w, 4);
-      ctx.shadowBlur = 0;
 
       // Bright cliff-edge vertical highlight bars so abyss edges pop immediately
       ctx.fillStyle = theme.secondary;
@@ -356,15 +396,12 @@ export class NeonRenderer {
     ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating neon diamond
+    // Rotating neon diamond (outer halo already provides glow without shadowBlur)
     ctx.rotate(Math.PI / 4 + Math.sin(time * 3 + o.id) * 0.15);
-    ctx.shadowColor = theme.orb;
-    ctx.shadowBlur = 10;
     ctx.fillStyle = theme.orb;
     ctx.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
 
     // White hot core
-    ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6);
 
@@ -373,8 +410,9 @@ export class NeonRenderer {
 
   private drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, theme: ThemePalette, time: number): void {
     ctx.save();
-    ctx.shadowColor = theme.hazard;
-    ctx.shadowBlur = 12;
+    // Lightweight soft glow backdrop instead of per-hazard shadowBlur
+    ctx.fillStyle = `${theme.hazard}24`;
+    ctx.fillRect(h.x - 4, h.y - 4, h.w + 8, h.h + 8);
 
     if (h.kind === 'spike') {
       ctx.fillStyle = '#240814';
@@ -472,25 +510,46 @@ export class NeonRenderer {
   }
 
   private drawAfterimages(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const skin = game.getEquippedSkin();
+    const colors = resolveSkinColors(skin, theme);
+
     for (const img of game.afterimages) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, img.alpha * 0.45);
-      ctx.fillStyle = theme.player;
       const yTop = img.y - img.h;
-      ctx.beginPath();
-      if (img.sliding) {
-        ctx.moveTo(img.x + 8, yTop);
-        ctx.lineTo(img.x + img.w, yTop + 4);
-        ctx.lineTo(img.x + img.w - 6, img.y);
-        ctx.lineTo(img.x, img.y);
-      } else {
-        ctx.moveTo(img.x + 6, yTop);
-        ctx.lineTo(img.x + img.w, yTop + 6);
-        ctx.lineTo(img.x + img.w - 4, img.y);
-        ctx.lineTo(img.x, img.y);
+      const trace = (ox: number, oy: number): void => {
+        ctx.beginPath();
+        if (img.sliding) {
+          ctx.moveTo(img.x + 8 + ox, yTop + oy);
+          ctx.lineTo(img.x + img.w + ox, yTop + 4 + oy);
+          ctx.lineTo(img.x + img.w - 6 + ox, img.y + oy);
+          ctx.lineTo(img.x + ox, img.y + oy);
+        } else {
+          ctx.moveTo(img.x + 6 + ox, yTop + oy);
+          ctx.lineTo(img.x + img.w + ox, yTop + 6 + oy);
+          ctx.lineTo(img.x + img.w - 4 + ox, img.y + oy);
+          ctx.lineTo(img.x + ox, img.y + oy);
+        }
+        ctx.closePath();
+      };
+
+      ctx.save();
+      if (skin.trailStyle === 'dual') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.32);
+        ctx.fillStyle = colors.secondary;
+        trace(-7, -3);
+        ctx.fill();
       }
-      ctx.closePath();
-      ctx.fill();
+      if (skin.trailStyle === 'holo') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.65);
+        ctx.strokeStyle = colors.primary;
+        ctx.lineWidth = 1.6;
+        trace(0, 0);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.45);
+        ctx.fillStyle = colors.primary;
+        trace(0, 0);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -500,6 +559,8 @@ export class NeonRenderer {
     const rect = game.getPlayerVisualRect();
     const footX = rect.x + rect.w / 2;
     const footY = rect.y + rect.h;
+    const skin = game.getEquippedSkin();
+    const colors = resolveSkinColors(skin, theme);
 
     // Brief invulnerability blink right after Neon Shield absorbs a hit
     if (game.invulnTimer > 0 && Math.floor(game.elapsedTime * 22) % 2 === 0) {
@@ -517,13 +578,13 @@ export class NeonRenderer {
     const hw = rect.w / 2;
     const h = rect.h;
 
-    ctx.shadowColor = theme.player;
+    ctx.shadowColor = colors.primary;
     ctx.shadowBlur = 16;
 
     if (p.sliding) {
       // Sleek low-profile aerodynamic cyber wedge
-      ctx.fillStyle = '#071c2b';
-      ctx.strokeStyle = theme.player;
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-hw + 4, -h);
@@ -536,13 +597,37 @@ export class NeonRenderer {
 
       // Visor streak
       ctx.shadowBlur = 0;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = colors.visor;
       ctx.fillRect(0, -h + 8, hw - 5, 4);
     } else {
       // Forward-leaning cyber prism runner
       const lean = p.grounded ? 4 : Math.max(-4, Math.min(7, p.vy * 0.008));
-      ctx.fillStyle = '#071c2b';
-      ctx.strokeStyle = theme.player;
+
+      // Skin-specific rear silhouette accents (purely visual, does not alter hitbox)
+      if (skin.id === 'volt' || skin.id === 'crimson' || skin.id === 'ghost') {
+        ctx.save();
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 2 + lean * 0.5, -h + 10);
+        ctx.lineTo(-hw - 8, -h + (skin.id === 'volt' ? 3 : 16));
+        ctx.lineTo(-hw + 1, -h + 24);
+        ctx.stroke();
+        ctx.restore();
+      } else if (skin.id === 'solar') {
+        ctx.save();
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-4 + lean, -h - 2);
+        ctx.lineTo(4 + lean, -h - 8);
+        ctx.lineTo(10 + lean, -h - 1);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-hw + 3 + lean, -h);
@@ -555,16 +640,22 @@ export class NeonRenderer {
 
       // Glowing inner core strip
       ctx.shadowBlur = 0;
-      ctx.fillStyle = theme.secondary;
-      ctx.fillRect(-3 + lean * 0.4, -h + 16, 6, h - 26);
+      ctx.fillStyle = colors.secondary;
+      if (skin.id === 'ghost') {
+        ctx.fillRect(-hw + 6 + lean * 0.4, -h + 18, rect.w - 12, 2);
+        ctx.fillRect(-hw + 6 + lean * 0.3, -h + 26, rect.w - 14, 2);
+        ctx.fillRect(-hw + 6 + lean * 0.2, -h + 34, rect.w - 16, 2);
+      } else {
+        ctx.fillRect(-3 + lean * 0.4, -h + 16, 6, h - 26);
+      }
 
       // Sharp cyber visor eye
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = colors.visor;
       ctx.fillRect(1 + lean * 0.85, -h + 9, hw - 3, 5);
 
       // Animated geometric energy legs / hover thrusters
       const stride = p.grounded ? Math.sin(p.runCycle) * 7 : 4;
-      ctx.strokeStyle = theme.player;
+      ctx.strokeStyle = colors.primary;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(-4, -6);
@@ -618,6 +709,50 @@ export class NeonRenderer {
     ctx.restore();
   }
 
+  private drawTutorialHints(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const px = game.player.x;
+    let label: string | null = null;
+    let hx = 0;
+    let hy = 0;
+
+    // Prioritize the nearest upcoming hazard within reaction range
+    for (const h of game.hazards) {
+      if (h.x + h.w < px + 10 || h.x > px + 360) continue;
+      label = h.kind === 'laser_low' || h.kind === 'drone' ? '↓ 滑铲' : '↑ 跳跃';
+      hx = h.x + h.w / 2;
+      hy = h.y - 22;
+      break;
+    }
+
+    // Or if standing on a floating rail, hint drop-through
+    if (!label && game.player.grounded && game.player.standingOneWay) {
+      label = '↓ 穿层';
+      hx = px + WORLD.PLAYER_STAND_W / 2;
+      hy = game.player.y - WORLD.PLAYER_STAND_H - 22;
+    }
+
+    if (!label) return;
+    const bob = Math.sin(game.elapsedTime * 8) * 3;
+    ctx.save();
+    ctx.font = `700 12px system-ui, -apple-system, 'PingFang SC', sans-serif`;
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 16;
+    const pillH = 22;
+    ctx.fillStyle = 'rgba(6, 12, 28, 0.82)';
+    ctx.strokeStyle = theme.primary;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(hx - pillW / 2, hy + bob - pillH / 2, pillW, pillH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = theme.primary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, hx, hy + bob + 0.5);
+    ctx.restore();
+  }
+
   private drawFloatingTexts(ctx: CanvasRenderingContext2D, game: NeonRunnerGame): void {
     for (const ft of game.floatingTexts) {
       const progress = Math.max(0, ft.life / ft.maxLife);
@@ -626,8 +761,8 @@ export class NeonRenderer {
       ctx.font = `800 ${Math.round(14 * ft.scale)}px 'JetBrains Mono', ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = ft.color;
-      ctx.shadowBlur = 10;
+      ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1.5);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();

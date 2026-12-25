@@ -85,6 +85,17 @@ export class InputController {
     return overlay.scrollHeight > overlay.clientHeight + 2;
   }
 
+  private getVisibleScrollableOverlay(): HTMLElement | null {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+    const overlays = document.querySelectorAll<HTMLElement>('.overlay:not(.hidden)');
+    for (const overlay of overlays) {
+      if (overlay.scrollHeight > overlay.clientHeight + 2) {
+        return overlay;
+      }
+    }
+    return null;
+  }
+
   public releaseAllInputs(reason: InputReleaseReason = 'system'): void {
     if (this.pressedJumpKeys.size > 0) {
       this.pressedJumpKeys.clear();
@@ -106,6 +117,15 @@ export class InputController {
     if (JUMP_KEYS.has(code)) {
       // Preserve keyboard accessibility when a button/control explicitly holds focus.
       if (code === 'Space' && this.isInteractiveElement(e.target)) return;
+      if (code === 'ArrowUp') {
+        if (this.isScrollableOverlayTarget(e.target)) return;
+        const overlay = this.getVisibleScrollableOverlay();
+        if (overlay) {
+          e.preventDefault();
+          overlay.scrollBy({ top: -48 });
+          return;
+        }
+      }
       e.preventDefault();
       if (e.repeat) return;
       const wasEmpty = this.pressedJumpKeys.size === 0;
@@ -117,6 +137,15 @@ export class InputController {
     }
 
     if (DOWN_KEYS.has(code)) {
+      if (code === 'ArrowDown') {
+        if (this.isScrollableOverlayTarget(e.target)) return;
+        const overlay = this.getVisibleScrollableOverlay();
+        if (overlay) {
+          e.preventDefault();
+          overlay.scrollBy({ top: 48 });
+          return;
+        }
+      }
       e.preventDefault();
       if (e.repeat) return;
       const wasEmpty = this.pressedDownKeys.size === 0;

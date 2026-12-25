@@ -110,3 +110,12 @@
 
 - **必过验证**：每次代码变更后均须真实执行 `npm test`（全部通过）与 `npm run build`（`tsc --noEmit && vite build` 0 报错）。
 - **分支与发布约定**：代码变更推送至开发分支 `feat/neon-stride-v1`（更新 PR #1），构建产物 `dist/` 发布至 `gh-pages`；未经明确许可不得合并 PR #1。
+
+---
+
+## 8. 局外循环：机甲皮肤与尾迹商店（v1.1）
+
+- **数据与 Schema**：`SkinId = 'default' | 'volt' | 'crimson' | 'solar' | 'ghost'`（价格 `0 / 40 / 80 / 140 / 220` 能量，定义于 `src/skins.ts`）；`SaveData` 向后兼容新增 `unlockedSkins: SkinId[]` 与 `equippedSkin: SkinId`，旧存档自动补全为 `['default']` / `'default'`。
+- **核心接口**：`game.getEquippedSkin()`、`game.selectOrBuySkin(id)`（返回 `{ ok, status: 'equipped' | 'unlocked' | 'insufficient' | 'invalid' }`）、`game.getNextUnlockableSkin()`；纯视觉外观与尾迹粒子，**零物理/碰撞箱改动**。
+- **UI 闭环**：主界面新增「机甲库」入口（余额可解锁时显示提示点）与 `#screen-shop` 覆盖层，支持实时预览换装；结算页显示下一款皮肤能量进度提示；右下角极淡 `songfeng` 水印。
+- **验收标准**：旧存档无损升级、扣费/装备/防重复扣费/非法 ID 单测全通过，`npm test` 与 `npm run build` 0 报错，桌面与手机横竖屏商店面板不裁切、可点可滚。

@@ -72,6 +72,9 @@
 
           <div class="menu-actions">
             <button id="btn-start" class="btn btn-primary" type="button">开始奔跑</button>
+            <button id="btn-shop" class="btn btn-secondary btn-shop-trigger" type="button">
+              机甲库<span id="shop-badge" class="shop-dot hidden" aria-hidden="true"></span>
+            </button>
             <button id="btn-title-mute" class="btn btn-ghost" type="button">音效：开</button>
           </div>
 
@@ -86,6 +89,29 @@
               <span><strong>上滑</strong> 起跳（可打断滑铲）</span>
               <span><strong>下滑按住</strong> 持续滑铲 · 速降 · 穿层下落</span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Skin Shop Overlay -->
+      <section id="screen-shop" class="overlay hidden" aria-label="机甲皮肤商店">
+        <div class="panel panel-shop">
+          <div class="shop-topbar">
+            <div class="shop-title-group">
+              <h2 class="panel-heading">机甲库</h2>
+              <span class="shop-sub">纯矢量外观与尾迹 · 不影响手感与判定</span>
+            </div>
+            <div class="shop-balance">
+              <span class="shop-balance-label">可用能量</span>
+              <strong id="shop-energy">0</strong>
+            </div>
+          </div>
+
+          <div id="shop-grid" class="shop-grid"></div>
+          <p id="shop-feedback" class="shop-feedback" aria-live="polite"></p>
+
+          <div class="menu-actions">
+            <button id="btn-shop-back" class="btn btn-primary" type="button">返回主界面</button>
           </div>
         </div>
       </section>
@@ -127,6 +153,8 @@
             </div>
           </div>
 
+          <p id="gameover-skin-hint" class="skin-progress-hint hidden"></p>
+
           <div class="menu-actions vertical">
             <button id="btn-restart" class="btn btn-primary" type="button">再来一局</button>
             <button id="btn-gameover-menu" class="btn btn-ghost" type="button">返回主界面</button>
@@ -134,6 +162,8 @@
           <p class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
         </div>
       </section>
+
+      <div class="watermark" aria-hidden="true">songfeng</div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>
