@@ -137,7 +137,7 @@ export class NeonRunnerGame {
 
   public player: PlayerState;
   public platforms: Platform[] = [];
-  public hazards: Hazard[] = [];
+  public hazards: (Hazard & { graze?: 'pending' | 'awarded' })[] = [];
   public orbs: EnergyOrb[] = [];
   public particles: Particle[] = [];
   public afterimages: Afterimage[] = [];
@@ -151,7 +151,6 @@ export class NeonRunnerGame {
   private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
   private heldStateProvider: (() => { jumpHeld: boolean; downHeld: boolean }) | null = null;
   private jumpHeldAtPause = false;
-  private readonly grazedHazardIds = new Set<number>();
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -315,7 +314,6 @@ export class NeonRunnerGame {
     this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
     this.tierFlashTimer = 0;
     this.nearMissCount = 0;
-    this.grazedHazardIds.clear();
     this.shieldTimer = 0;
     this.shieldCharge = 0;
     this.invulnTimer = 0;
@@ -431,7 +429,6 @@ export class NeonRunnerGame {
     this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
     this.tierFlashTimer = 0;
     this.nearMissCount = 0;
-    this.grazedHazardIds.clear();
 
     this.shieldCharge = 0;
     this.shieldTimer = 0;
@@ -1078,9 +1075,11 @@ export class NeonRunnerGame {
     };
     const theme = this.getCurrentTheme();
     for (const h of this.hazards) {
-      if (this.grazedHazardIds.has(h.id)) continue;
-      if (rectsOverlap(grazeBox, { x: h.x, y: h.y, w: h.w, h: h.h })) {
-        this.grazedHazardIds.add(h.id);
+      if (h.graze === 'awarded') continue;
+      if (h.x + h.w > vis.x) {
+        if (!h.graze && rectsOverlap(grazeBox, h)) h.graze = 'pending';
+      } else if (h.graze === 'pending') {
+        h.graze = 'awarded';
         this.nearMissCount += 1;
         this.bonusScore += PHYSICS.NEAR_MISS_BONUS;
         this.audio.playCloseCall();

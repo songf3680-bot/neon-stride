@@ -951,7 +951,84 @@ test('meta loop(skin shop): migrates legacy save, enforces energy cost, unlocks/
   assert.deepEqual(voltBox, defaultBox);
 });
 
-test('juice(near-miss, color-lerp, tutorial): awards Close Call once per hazard without dying and blends tier colors', () => {
+function startNearMissRun(safe: boolean) {
+  const game = new NeonRunnerGame({
+    onStateChange: () => {},
+    onHudUpdate: () => {},
+    onMilestone: () => {},
+    onSaveChange: () => {},
+  });
+
+  game.startRun();
+  game.platforms = [{ id: 1, x: -200, y: WORLD.GROUND_Y, w: 20000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  game.player.standingPlatformId = 1;
+  game.orbs = [];
+
+  const vis = game.getPlayerVisualRect();
+  // The safe obstacle clears the player's head by 3px. Both enter the margin first.
+  const y = safe ? vis.y - 35 : vis.y + 4;
+  game.hazards = [
+    { id: 888, kind: 'spike', x: vis.x + vis.w + 3, y, w: 24, h: 32, baseY: y, bobAmp: 0, bobPhase: 0 },
+  ];
+  const fresh = { ...game.hazards[0] };
+  game.update(0.001);
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.nearMissCount, 0);
+  assert.equal(game.bonusScore, 0);
+  return { game, fresh };
+}
+
+test('near-miss: a fatal collision after entering the margin earns nothing', () => {
+  const { game } = startNearMissRun(false);
+  game.update(0.05);
+  assert.equal(game.state, 'GAME_OVER');
+  assert.equal(game.nearMissCount, 0);
+  assert.equal(game.bonusScore, 0);
+});
+
+test('near-miss: shield absorption removes the candidate without a delayed reward', () => {
+  const { game } = startNearMissRun(false);
+  game.shieldTimer = PHYSICS.SHIELD_DURATION;
+  game.update(0.05);
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.shieldTimer, 0);
+  assert.equal(game.hazards.length, 0);
+  for (let i = 0; i < 20; i++) game.update(0.05);
+  assert.equal(game.nearMissCount, 0);
+  assert.equal(game.bonusScore, 0);
+});
+
+test('near-miss: award once on full clearance and allow ID reuse after culling', () => {
+  const { game, fresh } = startNearMissRun(true);
+  const spike = game.hazards[0];
+  for (let i = 0; i < 3; i++) game.update(0.05);
+  assert.ok(spike.x + spike.w > game.player.x);
+  assert.equal(game.bonusScore, 0);
+  game.update(0.016);
+  assert.ok(spike.x + spike.w <= game.player.x);
+  assert.equal(game.bonusScore, PHYSICS.NEAR_MISS_BONUS);
+  for (let i = 0; i < 20; i++) game.update(0.05);
+  assert.ok(!game.hazards.includes(spike));
+  assert.equal(game.nearMissCount, 1);
+  assert.equal(game.bonusScore, PHYSICS.NEAR_MISS_BONUS);
+  game.hazards.push(fresh);
+  for (let i = 0; i < 4; i++) game.update(0.05);
+  assert.equal(game.nearMissCount, 2);
+  assert.equal(game.bonusScore, 2 * PHYSICS.NEAR_MISS_BONUS);
+});
+
+test('near-miss: restarting discards pending candidates', () => {
+  const { game, fresh } = startNearMissRun(true);
+  const spike = game.hazards[0];
+  game.startRun();
+  assert.ok(!game.hazards.includes(spike));
+  game.hazards = [{ ...fresh, x: game.player.x - fresh.w - 20 }];
+  game.update(0.016);
+  assert.equal(game.nearMissCount, 0);
+  assert.equal(game.bonusScore, 0);
+});
+
+test('juice: first-run tutorial, tier color blend and beat bounds', () => {
   window.localStorage.setItem(
     'neon_stride_save_v1',
     JSON.stringify({ bestScore: 0, totalEnergy: 0, muted: false, seenTutorial: false }),
@@ -965,36 +1042,6 @@ test('juice(near-miss, color-lerp, tutorial): awards Close Call once per hazard 
 
   game.startRun();
   assert.equal(game.shouldShowTutorialHints(), true, 'Fresh player should see first-run tutorial hints');
-
-  game.platforms = [{ id: 1, x: -200, y: WORLD.GROUND_Y, w: 20000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
-  game.player.standingPlatformId = 1;
-  game.orbs = [];
-
-  // Place a spike right outside hurtbox (just above/beside visual outline) to trigger Close Call without dying
-  const vis = game.getPlayerVisualRect();
-  game.hazards = [
-    {
-      id: 888,
-      kind: 'spike',
-      x: vis.x + vis.w + 3,
-      y: vis.y + 4,
-      w: 24,
-      h: 32,
-      baseY: vis.y + 4,
-      bobAmp: 0,
-      bobPhase: 0,
-    },
-  ];
-  const scoreBefore = game.getScore();
-  game.update(0.001);
-  assert.equal(game.state, 'PLAYING');
-  assert.equal(game.nearMissCount, 1);
-  assert.ok(game.getScore() >= scoreBefore + PHYSICS.NEAR_MISS_BONUS);
-
-  // Same hazard must not award Close Call twice
-  game.hazards[0].x = vis.x + vis.w + 3;
-  game.update(0.001);
-  assert.equal(game.nearMissCount, 1);
 
   // Crossing into LV.2 initiates smooth themeBlend < 1 and finishes within 0.65s
   game.hazards = [];
