@@ -1,0 +1,800 @@
+import type { NeonRunnerGame } from './game.ts';
+import { resolveSkinColors } from './skins.ts';
+import { PHYSICS, THEMES, WORLD, type EnergyOrb, type Hazard, type Platform, type ThemePalette } from './types.ts';
+
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const r = Math.round(ar + (br - ar) * t);
+  const g = Math.round(ag + (bg - ag) * t);
+  const bl = Math.round(ab + (bb - ab) * t);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
+}
+
+function getBlendedTheme(game: NeonRunnerGame): ThemePalette {
+  const curr = game.getCurrentTheme();
+  if (game.themeBlend >= 1 || game.prevThemeIndex === game.themeIndex) {
+    return curr;
+  }
+  const prev = THEMES[Math.min(game.prevThemeIndex, THEMES.length - 1)];
+  const t = game.themeBlend;
+  return {
+    ...curr,
+    bgTop: lerpHex(prev.bgTop, curr.bgTop, t),
+    bgBottom: lerpHex(prev.bgBottom, curr.bgBottom, t),
+    horizon: lerpHex(prev.horizon, curr.horizon, t),
+    primary: lerpHex(prev.primary, curr.primary, t),
+    secondary: lerpHex(prev.secondary, curr.secondary, t),
+    rail: lerpHex(prev.rail, curr.rail, t),
+  };
+}
+
+interface ViewportMetrics {
+  cssW: number;
+  cssH: number;
+  dpr: number;
+  scale: number;
+  viewW: number;
+  viewH: number;
+  offsetY: number;
+}
+
+export class NeonRenderer {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private metrics: ViewportMetrics;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Could not initialize 2D canvas context');
+    }
+    this.ctx = context;
+    this.metrics = this.computeMetrics();
+    this.applyCanvasSize();
+  }
+
+  private computeMetrics(): ViewportMetrics {
+    const vv = window.visualViewport;
+    const cssW = Math.max(200, Math.round(vv ? vv.width : window.innerWidth));
+    const cssH = Math.max(200, Math.round(vv ? vv.height : window.innerHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = Math.min(cssW / WORLD.MIN_VIEW_WIDTH, cssH / WORLD.MIN_VIEW_HEIGHT);
+    const viewW = cssW / scale;
+    const viewH = cssH / scale;
+    const offsetY = (viewH - WORLD.MIN_VIEW_HEIGHT) / 2;
+    return { cssW, cssH, dpr, scale, viewW, viewH, offsetY };
+  }
+
+  public resize(): number {
+    this.metrics = this.computeMetrics();
+    this.applyCanvasSize();
+    return this.metrics.viewW;
+  }
+
+  private applyCanvasSize(): void {
+    const { cssW, cssH, dpr } = this.metrics;
+    this.canvas.width = Math.round(cssW * dpr);
+    this.canvas.height = Math.round(cssH * dpr);
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+  }
+
+  public render(game: NeonRunnerGame): void {
+    const ctx = this.ctx;
+    const { dpr, scale, viewW, viewH, offsetY } = this.metrics;
+    const theme = getBlendedTheme(game);
+    const beat = game.audio.getBeatPulse();
+
+    ctx.save();
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+
+    // 1. Full-viewport cyber backdrop (extends seamlessly above/below playfield on mobile portrait)
+    this.drawBackdrop(ctx, game, theme, viewW, viewH, offsetY, beat);
+
+    // 2. Apply screen shake + playfield vertical centering
+    let shakeX = 0;
+    let shakeY = 0;
+    if (game.shakeTimer > 0) {
+      const mag = (game.shakeTimer / PHYSICS.SHAKE_DURATION) * game.shakeIntensity;
+      shakeX = (Math.random() - 0.5) * 2 * mag;
+      shakeY = (Math.random() - 0.5) * 2 * mag;
+    }
+
+    ctx.save();
+    ctx.translate(shakeX, offsetY + shakeY);
+
+    // 3. Speed lines at high velocity (kicks in smoothly during mid-to-late ramp)
+    if (game.state === 'PLAYING' && game.speed > 380) {
+      this.drawSpeedLines(ctx, game, theme, viewW);
+    }
+
+    // 4. Platforms (solid ground + glowing one-way floating rails)
+    for (const p of game.platforms) {
+      if (p.x + p.w < -40 || p.x > viewW + 40) continue;
+      this.drawPlatform(ctx, p, theme, game.worldScroll);
+    }
+
+    // 5. Energy orbs
+    for (const o of game.orbs) {
+      if (o.collected || o.x < -30 || o.x > viewW + 30) continue;
+      this.drawOrb(ctx, o, theme, game.elapsedTime);
+    }
+
+    // 6. Hazards
+    for (const h of game.hazards) {
+      if (h.x + h.w < -40 || h.x > viewW + 40) continue;
+      this.drawHazard(ctx, h, theme, game.elapsedTime);
+    }
+
+    // 7. Afterimages & Runner (hide runner silhouette once shattered in GAME_OVER)
+    this.drawAfterimages(ctx, game, theme);
+    if (game.state !== 'GAME_OVER') {
+      this.drawPlayer(ctx, game, theme);
+    }
+
+    // 8. Particles, tutorial hints & floating reward text
+    this.drawParticles(ctx, game);
+    if (game.shouldShowTutorialHints()) {
+      this.drawTutorialHints(ctx, game, theme);
+    }
+    this.drawFloatingTexts(ctx, game);
+
+    ctx.restore();
+
+    // 9. Dramatic neon color-shift flash when entering a harder difficulty tier
+    if (game.tierFlashTimer > 0) {
+      const alpha = (game.tierFlashTimer / 0.55) * 0.28;
+      ctx.fillStyle = theme.primary;
+      ctx.globalAlpha = alpha;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  private drawBackdrop(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    theme: ThemePalette,
+    viewW: number,
+    viewH: number,
+    offsetY: number,
+    beat: number,
+  ): void {
+    const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+    grad.addColorStop(0, theme.bgTop);
+    grad.addColorStop(0.65, theme.bgBottom);
+    grad.addColorStop(1, '#04050c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const horizonY = offsetY + WORLD.GROUND_Y;
+
+    // Beat-reactive neon horizon glow
+    const glowRadius = Math.max(viewW, 420) * (0.55 + beat * 0.08);
+    const glow = ctx.createRadialGradient(
+      viewW * 0.62,
+      horizonY - 24,
+      12,
+      viewW * 0.62,
+      horizonY - 24,
+      glowRadius,
+    );
+    glow.addColorStop(0, beat > 0.35 ? `${theme.horizon}44` : `${theme.horizon}30`);
+    glow.addColorStop(0.5, `${theme.primary}16`);
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Subtle parallax stars/data motes across upper canvas
+    ctx.fillStyle = `${theme.primary}55`;
+    const starScroll = game.worldScroll * 0.06;
+    for (let i = 0; i < 34; i++) {
+      const seed = i * 97.31;
+      const sx = (((seed * 19.7 - starScroll) % (viewW + 60)) + viewW + 60) % (viewW + 60) - 30;
+      const sy = ((seed * 31.1) % Math.max(120, horizonY - 40));
+      const sz = i % 3 === 0 ? 2.4 : 1.4;
+      ctx.fillRect(sx, sy, sz, sz);
+    }
+
+    // Distant wireframe cyber skyline (parallax, subtly beat-reactive)
+    this.drawSkyline(ctx, game.worldScroll * 0.14, horizonY, viewW, theme, beat);
+
+    // Perspective cyber grid extending below ground to the very bottom of the viewport
+    ctx.save();
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = 1 + beat * 0.65;
+    ctx.globalAlpha = 0.88 + beat * 0.12;
+
+    // Horizontal perspective lines
+    const gridBottom = viewH + 20;
+    for (let i = 1; i <= 9; i++) {
+      const t = i / 9;
+      const y = horizonY + t * t * Math.max(220, gridBottom - horizonY);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(viewW, y);
+      ctx.stroke();
+    }
+
+    // Vertical scrolling perspective lines
+    const spacing = 84;
+    const shift = (game.worldScroll * 0.65) % spacing;
+    const vanishX = viewW * 0.45;
+    for (let x = -spacing * 3 - shift; x < viewW + spacing * 3; x += spacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, horizonY);
+      const bottomX = vanishX + (x - vanishX) * 2.25;
+      ctx.lineTo(bottomX, gridBottom);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawSkyline(
+    ctx: CanvasRenderingContext2D,
+    scroll: number,
+    horizonY: number,
+    viewW: number,
+    theme: ThemePalette,
+    beat: number,
+  ): void {
+    const blockW = 72;
+    const startIdx = Math.floor(scroll / blockW) - 1;
+    const count = Math.ceil(viewW / blockW) + 3;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 14, 32, 0.58)';
+    ctx.strokeStyle = `${theme.primary}28`;
+    ctx.lineWidth = 1.2;
+
+    for (let i = 0; i < count; i++) {
+      const idx = startIdx + i;
+      const x = idx * blockW - scroll;
+      // Deterministic building height from index hash
+      const hHash = Math.abs(Math.sin(idx * 12.9898) * 43758.5453) % 1;
+      const bH = 38 + hHash * 120;
+      const bW = blockW - 10;
+      const y = horizonY - bH;
+
+      ctx.fillRect(x, y, bW, bH);
+      ctx.strokeRect(x + 0.5, y + 0.5, bW - 1, bH);
+
+      // Tiny lit neon antenna/window bar pulses gently on kick
+      if (hHash > 0.52) {
+        ctx.fillStyle = beat > 0.35 ? `${theme.secondary}88` : `${theme.secondary}44`;
+        ctx.fillRect(x + 8, y + 10, bW - 16, 3);
+        ctx.fillStyle = 'rgba(10, 14, 32, 0.58)';
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawSpeedLines(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    theme: ThemePalette,
+    viewW: number,
+  ): void {
+    const intensity = Math.min(1, (game.speed - 380) / (PHYSICS.MAX_SPEED - 380));
+    ctx.save();
+    ctx.strokeStyle = theme.primary;
+    ctx.globalAlpha = 0.08 + intensity * 0.16;
+    ctx.lineWidth = 1.5;
+
+    for (let i = 0; i < 8; i++) {
+      const seed = i * 173.7;
+      const len = 60 + intensity * 110;
+      const x =
+        viewW - ((((game.worldScroll * (1.35 + (i % 3) * 0.25) + seed * 11) % (viewW + len + 120))) - 60);
+      const y = 36 + ((seed * 13) % (WORLD.GROUND_Y - 70));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawPlatform(
+    ctx: CanvasRenderingContext2D,
+    p: Platform,
+    theme: ThemePalette,
+    worldScroll: number,
+  ): void {
+    ctx.save();
+    if (p.oneWay) {
+      // Floating hologram rail: unified with active difficulty theme color
+      ctx.fillStyle = theme.bgTop;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = `${theme.rail}33`;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.globalAlpha = 1;
+
+      // Layered neon glow without costly shadowBlur
+      ctx.fillStyle = `${theme.rail}38`;
+      ctx.fillRect(p.x - 2, p.y - 3, p.w + 4, 10);
+      ctx.fillStyle = theme.rail;
+      ctx.fillRect(p.x, p.y, p.w, 4);
+
+      // Dashed holographic underside accent so one-way drop-through stays visually unmistakable
+      ctx.strokeStyle = `${theme.rail}aa`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(p.x + 6, p.y + p.h - 2);
+      ctx.lineTo(p.x + p.w - 6, p.y + p.h - 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Bright glowing end caps
+      ctx.fillStyle = theme.rail;
+      ctx.fillRect(p.x, p.y, 4, p.h);
+      ctx.fillRect(p.x + p.w - 4, p.y, 4, p.h);
+      ctx.fillStyle = '#ffffffcc';
+      ctx.fillRect(p.x, p.y, 2, 4);
+      ctx.fillRect(p.x + p.w - 2, p.y, 2, 4);
+    } else {
+      // Solid ground deck unified with current difficulty palette
+      const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      bodyGrad.addColorStop(0, theme.bgBottom);
+      bodyGrad.addColorStop(1, theme.bgTop);
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // Internal diagonal tech lines clipped to platform rect
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y + 4, p.w, p.h - 4);
+      ctx.clip();
+      ctx.strokeStyle = `${theme.primary}22`;
+      ctx.lineWidth = 1;
+      const step = 36;
+      const offset = worldScroll % step;
+      for (let gx = p.x - offset - p.h; gx < p.x + p.w + p.h; gx += step) {
+        ctx.beginPath();
+        ctx.moveTo(gx, p.y + p.h);
+        ctx.lineTo(gx + 26, p.y + 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Layered neon top track (zero shadowBlur for steady mobile 60fps)
+      ctx.fillStyle = `${theme.primary}33`;
+      ctx.fillRect(p.x, p.y - 3, p.w, 10);
+      ctx.fillStyle = theme.primary;
+      ctx.fillRect(p.x, p.y, p.w, 4);
+
+      // Bright cliff-edge vertical highlight bars so abyss edges pop immediately
+      ctx.fillStyle = theme.secondary;
+      ctx.fillRect(p.x, p.y, 3, p.h * 0.65);
+      ctx.fillRect(p.x + p.w - 3, p.y, 3, p.h * 0.65);
+    }
+    ctx.restore();
+  }
+
+  private drawOrb(ctx: CanvasRenderingContext2D, o: EnergyOrb, theme: ThemePalette, time: number): void {
+    const pulse = 1 + Math.sin(time * 7 + o.id) * 0.12;
+    const r = o.radius * pulse;
+
+    ctx.save();
+    ctx.translate(o.x, o.y);
+
+    // Outer halo
+    ctx.fillStyle = `${theme.orb}2b`;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating neon diamond (outer halo already provides glow without shadowBlur)
+    ctx.rotate(Math.PI / 4 + Math.sin(time * 3 + o.id) * 0.15);
+    ctx.fillStyle = theme.orb;
+    ctx.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+
+    // White hot core
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6);
+
+    ctx.restore();
+  }
+
+  private drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, theme: ThemePalette, time: number): void {
+    ctx.save();
+    // Lightweight soft glow backdrop instead of per-hazard shadowBlur
+    ctx.fillStyle = `${theme.hazard}24`;
+    ctx.fillRect(h.x - 4, h.y - 4, h.w + 8, h.h + 8);
+
+    if (h.kind === 'spike') {
+      ctx.fillStyle = '#240814';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(h.x + h.w / 2, h.y);
+      ctx.lineTo(h.x + h.w, h.y + h.h);
+      ctx.lineTo(h.x, h.y + h.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner neon core triangle
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffbfd1';
+      ctx.beginPath();
+      ctx.moveTo(h.x + h.w / 2, h.y + h.h * 0.32);
+      ctx.lineTo(h.x + h.w * 0.72, h.y + h.h - 4);
+      ctx.lineTo(h.x + h.w * 0.28, h.y + h.h - 4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (h.kind === 'barrier') {
+      ctx.fillStyle = '#250918';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(h.x, h.y, h.w, h.h);
+      ctx.strokeRect(h.x, h.y, h.w, h.h);
+
+      // Diagonal hazard stripes
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = `${theme.hazard}bb`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(h.x + 6, h.y + h.h - 6);
+      ctx.lineTo(h.x + h.w - 6, h.y + 6);
+      ctx.moveTo(h.x + 6, h.y + h.h * 0.45);
+      ctx.lineTo(h.x + h.w * 0.55, h.y + 6);
+      ctx.stroke();
+
+      // Top pulsing beacon
+      const alpha = 0.6 + Math.sin(time * 10 + h.id) * 0.4;
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.fillRect(h.x + 6, h.y + 2, h.w - 12, 3);
+    } else if (h.kind === 'laser_low') {
+      // Overhead plasma laser gate: clearly floating above ground so players read "SLIDE!"
+      const pulse = 0.8 + Math.sin(time * 18) * 0.2;
+      ctx.fillStyle = `${theme.hazard}38`;
+      ctx.fillRect(h.x, h.y, h.w, h.h);
+
+      // Emitter caps on left & right
+      ctx.fillStyle = '#260b18';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2;
+      ctx.fillRect(h.x, h.y - 2, 10, h.h + 4);
+      ctx.strokeRect(h.x, h.y - 2, 10, h.h + 4);
+      ctx.fillRect(h.x + h.w - 10, h.y - 2, 10, h.h + 4);
+      ctx.strokeRect(h.x + h.w - 10, h.y - 2, 10, h.h + 4);
+
+      // Double horizontal plasma beams
+      ctx.fillStyle = theme.hazard;
+      ctx.globalAlpha = pulse;
+      ctx.fillRect(h.x + 8, h.y + 5, h.w - 16, 6);
+      ctx.fillRect(h.x + 8, h.y + h.h - 11, h.w - 16, 6);
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(h.x + 10, h.y + 7, h.w - 20, 2);
+      ctx.fillRect(h.x + 10, h.y + h.h - 9, h.w - 20, 2);
+    } else {
+      // Hovering geometric security drone
+      const cx = h.x + h.w / 2;
+      const cy = h.y + h.h / 2;
+      ctx.fillStyle = '#220918';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(h.x, cy);
+      ctx.lineTo(cx - 6, h.y);
+      ctx.lineTo(h.x + h.w, cy);
+      ctx.lineTo(cx - 6, h.y + h.h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing scanner eye facing left toward the runner
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(h.x + 12, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  private drawAfterimages(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const skin = game.getEquippedSkin();
+    const colors = resolveSkinColors(skin, theme);
+
+    for (const img of game.afterimages) {
+      const yTop = img.y - img.h;
+      const trace = (ox: number, oy: number): void => {
+        ctx.beginPath();
+        if (img.sliding) {
+          ctx.moveTo(img.x + 8 + ox, yTop + oy);
+          ctx.lineTo(img.x + img.w + ox, yTop + 4 + oy);
+          ctx.lineTo(img.x + img.w - 6 + ox, img.y + oy);
+          ctx.lineTo(img.x + ox, img.y + oy);
+        } else {
+          ctx.moveTo(img.x + 6 + ox, yTop + oy);
+          ctx.lineTo(img.x + img.w + ox, yTop + 6 + oy);
+          ctx.lineTo(img.x + img.w - 4 + ox, img.y + oy);
+          ctx.lineTo(img.x + ox, img.y + oy);
+        }
+        ctx.closePath();
+      };
+
+      ctx.save();
+      if (skin.trailStyle === 'dual') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.32);
+        ctx.fillStyle = colors.secondary;
+        trace(-7, -3);
+        ctx.fill();
+      }
+      if (skin.trailStyle === 'holo') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.65);
+        ctx.strokeStyle = colors.primary;
+        ctx.lineWidth = 1.6;
+        trace(0, 0);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.45);
+        ctx.fillStyle = colors.primary;
+        trace(0, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawPlayer(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const p = game.player;
+    const rect = game.getPlayerVisualRect();
+    const footX = rect.x + rect.w / 2;
+    const footY = rect.y + rect.h;
+    const skin = game.getEquippedSkin();
+    const colors = resolveSkinColors(skin, theme);
+
+    // Brief invulnerability blink right after Neon Shield absorbs a hit
+    if (game.invulnTimer > 0 && Math.floor(game.elapsedTime * 22) % 2 === 0) {
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(footX, footY);
+    ctx.scale(p.squashX, p.squashY);
+
+    // Subtle run-cycle bob when grounded & standing
+    const bob = p.grounded && !p.sliding ? Math.sin(p.runCycle * 2) * 2.2 : 0;
+    ctx.translate(0, bob);
+
+    const hw = rect.w / 2;
+    const h = rect.h;
+
+    ctx.shadowColor = colors.primary;
+    ctx.shadowBlur = 16;
+
+    if (p.sliding) {
+      // Sleek low-profile aerodynamic cyber wedge
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 4, -h);
+      ctx.lineTo(hw, -h + 5);
+      ctx.lineTo(hw - 4, 0);
+      ctx.lineTo(-hw, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Visor streak
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = colors.visor;
+      ctx.fillRect(0, -h + 8, hw - 5, 4);
+    } else {
+      // Forward-leaning cyber prism runner
+      const lean = p.grounded ? 4 : Math.max(-4, Math.min(7, p.vy * 0.008));
+
+      // Skin-specific rear silhouette accents (purely visual, does not alter hitbox)
+      if (skin.id === 'volt' || skin.id === 'crimson' || skin.id === 'ghost') {
+        ctx.save();
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 2 + lean * 0.5, -h + 10);
+        ctx.lineTo(-hw - 8, -h + (skin.id === 'volt' ? 3 : 16));
+        ctx.lineTo(-hw + 1, -h + 24);
+        ctx.stroke();
+        ctx.restore();
+      } else if (skin.id === 'solar') {
+        ctx.save();
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-4 + lean, -h - 2);
+        ctx.lineTo(4 + lean, -h - 8);
+        ctx.lineTo(10 + lean, -h - 1);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 3 + lean, -h);
+      ctx.lineTo(hw + lean, -h + 6);
+      ctx.lineTo(hw - 3, -6);
+      ctx.lineTo(-hw + 2, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing inner core strip
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = colors.secondary;
+      if (skin.id === 'ghost') {
+        ctx.fillRect(-hw + 6 + lean * 0.4, -h + 18, rect.w - 12, 2);
+        ctx.fillRect(-hw + 6 + lean * 0.3, -h + 26, rect.w - 14, 2);
+        ctx.fillRect(-hw + 6 + lean * 0.2, -h + 34, rect.w - 16, 2);
+      } else {
+        ctx.fillRect(-3 + lean * 0.4, -h + 16, 6, h - 26);
+      }
+
+      // Sharp cyber visor eye
+      ctx.fillStyle = colors.visor;
+      ctx.fillRect(1 + lean * 0.85, -h + 9, hw - 3, 5);
+
+      // Animated geometric energy legs / hover thrusters
+      const stride = p.grounded ? Math.sin(p.runCycle) * 7 : 4;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-4, -6);
+      ctx.lineTo(-4 - stride, 0);
+      ctx.moveTo(5, -6);
+      ctx.lineTo(5 + stride, 0);
+      ctx.stroke();
+    }
+
+    // Active timed Neon Shield aura around the runner (arc reflects remaining duration; blinks near expiry)
+    if (game.shieldActive) {
+      const ratio = Math.max(0, Math.min(1, game.shieldTimer / PHYSICS.SHIELD_DURATION));
+      const isExpiring = game.shieldTimer <= PHYSICS.SHIELD_WARN_TIME;
+      const blinkOn = !isExpiring || Math.floor(game.elapsedTime * 14) % 2 === 0;
+      if (blinkOn) {
+        const shieldRadius = Math.max(hw, h * 0.56) + 8;
+        const centerY = -h / 2;
+        const pulse = 1 + Math.sin(game.elapsedTime * 8) * 0.05;
+        const ringColor = isExpiring ? theme.orb : theme.primary;
+        ctx.save();
+        ctx.translate(0, centerY);
+        ctx.scale(pulse, pulse);
+
+        // Faint full ring track
+        ctx.strokeStyle = `${ringColor}44`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Remaining time arc
+        ctx.strokeStyle = ringColor;
+        ctx.shadowColor = ringColor;
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldRadius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+
+        ctx.rotate(game.elapsedTime * 2.4);
+        ctx.setLineDash([12, 10]);
+        ctx.strokeStyle = '#ffffffbb';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldRadius - 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawTutorialHints(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const px = game.player.x;
+    let label: string | null = null;
+    let hx = 0;
+    let hy = 0;
+
+    // Prioritize the nearest upcoming hazard within reaction range
+    for (const h of game.hazards) {
+      if (h.x + h.w < px + 10 || h.x > px + 360) continue;
+      label = h.kind === 'laser_low' || h.kind === 'drone' ? '↓ 滑铲' : '↑ 跳跃';
+      hx = h.x + h.w / 2;
+      hy = h.y - 22;
+      break;
+    }
+
+    // Or if standing on a floating rail, hint drop-through
+    if (!label && game.player.grounded && game.player.standingOneWay) {
+      label = '↓ 穿层';
+      hx = px + WORLD.PLAYER_STAND_W / 2;
+      hy = game.player.y - WORLD.PLAYER_STAND_H - 22;
+    }
+
+    if (!label) return;
+    const bob = Math.sin(game.elapsedTime * 8) * 3;
+    ctx.save();
+    ctx.font = `700 12px system-ui, -apple-system, 'PingFang SC', sans-serif`;
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 16;
+    const pillH = 22;
+    ctx.fillStyle = 'rgba(6, 12, 28, 0.82)';
+    ctx.strokeStyle = theme.primary;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(hx - pillW / 2, hy + bob - pillH / 2, pillW, pillH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = theme.primary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, hx, hy + bob + 0.5);
+    ctx.restore();
+  }
+
+  private drawFloatingTexts(ctx: CanvasRenderingContext2D, game: NeonRunnerGame): void {
+    for (const ft of game.floatingTexts) {
+      const progress = Math.max(0, ft.life / ft.maxLife);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, progress * 1.4);
+      ctx.font = `800 ${Math.round(14 * ft.scale)}px 'JetBrains Mono', ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1.5);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D, game: NeonRunnerGame): void {
+    for (const pt of game.particles) {
+      ctx.save();
+      ctx.globalAlpha = pt.alpha;
+      if (pt.shape === 'ring') {
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rotation);
+        ctx.fillStyle = pt.color;
+        if (pt.shape === 'shard') {
+          ctx.beginPath();
+          ctx.moveTo(0, -pt.size);
+          ctx.lineTo(pt.size * 0.7, pt.size * 0.8);
+          ctx.lineTo(-pt.size * 0.7, pt.size * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size);
+        }
+      }
+      ctx.restore();
+    }
+  }
+}

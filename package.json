@@ -1,0 +1,19 @@
+{
+  "name": "neon-stride",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:levels": "node scripts/generate-levels.mjs",
+    "verify": "node scripts/verify-levels.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.ts",
+    "test:ui": "node tests/ui-browser.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}
