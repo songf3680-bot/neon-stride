@@ -2,16 +2,17 @@ import { THEMES } from './types.ts';
 
 export type BgmMode = 'menu' | 'playing';
 
-interface BarHarmony {
+export interface BarHarmony {
   bass: number;
   pad: readonly number[];
   arp: readonly number[];
 }
 
-// 8-bar two-section Synthwave progression:
-// A-section: Am7 -> Fmaj7 -> Cmaj7 -> G6
-// B-section: Dm9 -> Fmaj7 -> Em7   -> E7 (classic turnaround back to Am7)
-const PROGRESSION: readonly BarHarmony[] = [
+// 16-bar two-section Synthwave progression (A minor):
+// Section A (0-7):  Am7 -> Fmaj7 -> Cmaj7 -> G6 | Dm9 -> Fmaj7 -> Em7 -> E7
+// Section B (8-15): Fmaj7 -> G6 -> Am7 -> Em7   | Dm9 -> Cmaj7 -> Fmaj7 -> E7 (turnaround)
+export const PROGRESSION: readonly BarHarmony[] = [
+  // Section A — Neon Horizon
   { bass: 110.0, pad: [220.0, 261.63, 329.63, 392.0], arp: [220.0, 261.63, 329.63, 392.0, 440.0] },
   { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [174.61, 220.0, 261.63, 329.63, 349.23] },
   { bass: 130.81, pad: [261.63, 329.63, 392.0, 493.88], arp: [261.63, 329.63, 392.0, 493.88, 523.25] },
@@ -20,28 +21,62 @@ const PROGRESSION: readonly BarHarmony[] = [
   { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [220.0, 261.63, 329.63, 440.0, 523.25] },
   { bass: 82.41, pad: [196.0, 246.94, 293.66, 329.63], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
   { bass: 82.41, pad: [207.65, 246.94, 293.66, 329.63], arp: [246.94, 311.13, 329.63, 415.3, 493.88] },
+  // Section B — Cyber Lift
+  { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [220.0, 261.63, 329.63, 349.23, 440.0] },
+  { bass: 98.0, pad: [196.0, 246.94, 293.66, 392.0], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
+  { bass: 110.0, pad: [220.0, 261.63, 329.63, 392.0], arp: [261.63, 329.63, 392.0, 440.0, 523.25] },
+  { bass: 82.41, pad: [196.0, 246.94, 329.63, 392.0], arp: [246.94, 293.66, 329.63, 392.0, 493.88] },
+  { bass: 73.42, pad: [220.0, 261.63, 293.66, 349.23], arp: [261.63, 293.66, 349.23, 440.0, 523.25] },
+  { bass: 130.81, pad: [261.63, 329.63, 392.0, 493.88], arp: [261.63, 329.63, 392.0, 493.88, 523.25] },
+  { bass: 87.31, pad: [174.61, 220.0, 261.63, 329.63], arp: [220.0, 261.63, 329.63, 440.0, 523.25] },
+  { bass: 82.41, pad: [207.65, 246.94, 293.66, 329.63], arp: [246.94, 329.63, 415.3, 493.88, 523.25] },
 ];
 
-// 8-bar melodic cyber lead hook (Hz, 0 = rest; 8 eighth-note slots per bar)
-const LEAD_MELODY: readonly (readonly number[])[] = [
-  [523.25, 0, 493.88, 440.0, 0, 392.0, 440.0, 0], // Bar 1 (Am7)
-  [523.25, 0, 587.33, 523.25, 440.0, 0, 392.0, 0], // Bar 2 (Fmaj7)
-  [659.25, 0, 587.33, 523.25, 0, 493.88, 523.25, 587.33], // Bar 3 (Cmaj7)
-  [587.33, 0, 493.88, 440.0, 392.0, 0, 0, 0], // Bar 4 (G6)
-  [659.25, 0, 587.33, 523.25, 587.33, 0, 659.25, 0], // Bar 5 (Dm9)
-  [783.99, 0, 659.25, 587.33, 523.25, 0, 440.0, 0], // Bar 6 (Fmaj7)
-  [587.33, 0, 659.25, 587.33, 493.88, 0, 440.0, 493.88], // Bar 7 (Em7)
-  [523.25, 493.88, 440.0, 0, 415.3, 0, 493.88, 0], // Bar 8 (E7 turnaround)
+// 16-bar warm melodic lead hook (Hz, 0 = rest; 8 eighth-note slots per bar).
+// Voiced in comfortable mid-register so jumps and climbs bloom warmly without shrillness.
+export const LEAD_MELODY: readonly (readonly number[])[] = [
+  // Section A
+  [523.25, 0, 493.88, 440.0, 0, 392.0, 440.0, 0],
+  [523.25, 0, 587.33, 523.25, 440.0, 0, 392.0, 0],
+  [659.25, 0, 587.33, 523.25, 0, 493.88, 523.25, 587.33],
+  [587.33, 0, 493.88, 440.0, 392.0, 0, 0, 0],
+  [659.25, 0, 587.33, 523.25, 587.33, 0, 659.25, 0],
+  [783.99, 0, 659.25, 587.33, 523.25, 0, 440.0, 0],
+  [587.33, 0, 659.25, 587.33, 493.88, 0, 440.0, 493.88],
+  [523.25, 493.88, 440.0, 0, 415.3, 0, 493.88, 0],
+  // Section B — soaring chorus motif
+  [659.25, 0, 659.25, 587.33, 523.25, 0, 440.0, 523.25],
+  [587.33, 0, 659.25, 587.33, 493.88, 0, 392.0, 0],
+  [523.25, 0, 659.25, 783.99, 659.25, 0, 523.25, 0],
+  [587.33, 0, 523.25, 493.88, 0, 440.0, 493.88, 0],
+  [587.33, 0, 659.25, 587.33, 523.25, 0, 440.0, 523.25],
+  [659.25, 0, 783.99, 659.25, 587.33, 0, 523.25, 0],
+  [523.25, 0, 587.33, 659.25, 523.25, 0, 440.0, 0],
+  [493.88, 0, 523.25, 493.88, 415.3, 0, 493.88, 0],
 ];
 
-const ARP_ORDER = [0, 1, 2, 4, 3, 2, 4, 1];
+const ARP_ORDER_A = [0, 1, 2, 4, 3, 2, 4, 1];
+const ARP_ORDER_B = [0, 2, 4, 3, 2, 4, 1, 3];
+const TOM_FILL_FREQS = [220, 185, 146.83];
+const TOTAL_STEPS = PROGRESSION.length * 16; // 256 steps (16 bars)
 
 export class SynthAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+
+  // Master & bus graph:
+  // pumpBus (pads/bass/arp) + drums/lead/action + delayWet + reverbWet
+  //   -> bgmFilter (menu / slide DJ sweep) -> bgmBus -> masterCompressor -> destination
   private bgmBus: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
+  private pumpBus: GainNode | null = null;
+  private masterCompressor: DynamicsCompressorNode | null = null;
+  private delaySend: GainNode | null = null;
+  private delayNode: DelayNode | null = null;
+  private reverbSend: GainNode | null = null;
+
   private noiseBuffer: AudioBuffer | null = null;
+  private reverbBuffer: AudioBuffer | null = null;
 
   private bgmWanted = false;
   private bgmMode: BgmMode = 'menu';
@@ -97,6 +132,124 @@ export class SynthAudio {
     return this.muted;
   }
 
+  private getActiveBpm(): number {
+    return this.bgmMode === 'menu' ? 102 : (THEMES[this.bgmTierIndex]?.bgmBpm ?? 112);
+  }
+
+  private buildReverbImpulse(ctx: AudioContext): AudioBuffer {
+    if (this.reverbBuffer && this.reverbBuffer.sampleRate === ctx.sampleRate) {
+      return this.reverbBuffer;
+    }
+    // 1.15s warm low-pass damped stereo tail for lush 80s synth space
+    const length = Math.floor(ctx.sampleRate * 1.15);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const decay = Math.pow(1 - i / length, 2.7);
+        const white = Math.random() * 2 - 1;
+        // One-pole damping removes metallic fizz from synthetic reverb
+        lp = lp * 0.72 + white * 0.28;
+        data[i] = lp * decay;
+      }
+    }
+    this.reverbBuffer = impulse;
+    return impulse;
+  }
+
+  private initAudioGraph(ctx: AudioContext): void {
+    // Master glue compressor keeps synth layers punchy and prevents clipping
+    const masterOut: AudioNode =
+      typeof ctx.createDynamicsCompressor === 'function'
+        ? (() => {
+            const comp = ctx.createDynamicsCompressor();
+            comp.threshold.setValueAtTime(-15, ctx.currentTime);
+            comp.knee.setValueAtTime(14, ctx.currentTime);
+            comp.ratio.setValueAtTime(3.2, ctx.currentTime);
+            comp.attack.setValueAtTime(0.008, ctx.currentTime);
+            comp.release.setValueAtTime(0.16, ctx.currentTime);
+            comp.connect(ctx.destination);
+            this.masterCompressor = comp;
+            return comp;
+          })()
+        : ctx.destination;
+
+    this.bgmBus = ctx.createGain();
+    this.bgmBus.connect(masterOut);
+
+    this.bgmFilter = ctx.createBiquadFilter();
+    this.bgmFilter.type = 'lowpass';
+    this.bgmFilter.connect(this.bgmBus);
+
+    // Sidechain pump sub-bus (pads, bass, arp duck gently on every kick)
+    this.pumpBus = ctx.createGain();
+    this.pumpBus.gain.setValueAtTime(1.0, ctx.currentTime);
+    this.pumpBus.connect(this.bgmFilter);
+
+    // Tempo-synced dotted-eighth Synthwave tape delay (routed into bgmFilter so slide sweeps echoes too)
+    if (typeof ctx.createDelay === 'function') {
+      const delaySend = ctx.createGain();
+      delaySend.gain.setValueAtTime(1.0, ctx.currentTime);
+
+      const delayNode = ctx.createDelay(1.2);
+      const dottedEighth = (60 / this.getActiveBpm()) * 0.75;
+      delayNode.delayTime.setValueAtTime(dottedEighth, ctx.currentTime);
+
+      const delayTone = ctx.createBiquadFilter();
+      delayTone.type = 'bandpass';
+      delayTone.frequency.setValueAtTime(1550, ctx.currentTime);
+      delayTone.Q.setValueAtTime(0.9, ctx.currentTime);
+
+      const delayFeedback = ctx.createGain();
+      delayFeedback.gain.setValueAtTime(0.28, ctx.currentTime);
+
+      const delayWet = ctx.createGain();
+      delayWet.gain.setValueAtTime(0.16, ctx.currentTime);
+
+      delaySend.connect(delayNode);
+      delayNode.connect(delayTone);
+      delayTone.connect(delayFeedback);
+      delayFeedback.connect(delayNode);
+      delayTone.connect(delayWet);
+      delayWet.connect(this.bgmFilter);
+
+      this.delaySend = delaySend;
+      this.delayNode = delayNode;
+    }
+
+    // Subtle procedural stereo reverb bus for pads, retro snare, and jump-lifted lead
+    if (typeof ctx.createConvolver === 'function') {
+      const reverbSend = ctx.createGain();
+      reverbSend.gain.setValueAtTime(1.0, ctx.currentTime);
+
+      const convolver = ctx.createConvolver();
+      convolver.buffer = this.buildReverbImpulse(ctx);
+
+      const reverbWet = ctx.createGain();
+      reverbWet.gain.setValueAtTime(0.14, ctx.currentTime);
+
+      reverbSend.connect(convolver);
+      convolver.connect(reverbWet);
+      reverbWet.connect(this.bgmFilter);
+
+      this.reverbSend = reverbSend;
+    }
+  }
+
+  private syncDelayTempo(immediate: boolean): void {
+    if (!this.ctx || !this.delayNode) return;
+    const target = Math.min(1.1, Math.max(0.18, (60 / this.getActiveBpm()) * 0.75));
+    const now = this.ctx.currentTime;
+    this.delayNode.delayTime.cancelScheduledValues(now);
+    if (immediate) {
+      this.delayNode.delayTime.setValueAtTime(target, now);
+    } else {
+      this.delayNode.delayTime.setValueAtTime(this.delayNode.delayTime.value, now);
+      this.delayNode.delayTime.linearRampToValueAtTime(target, now + 0.35);
+    }
+  }
+
   public unlock(): void {
     if (this.muted || this.tabHidden) return;
     if (!this.ctx) {
@@ -104,12 +257,7 @@ export class SynthAudio {
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
-      this.bgmFilter = this.ctx.createBiquadFilter();
-      this.bgmFilter.type = 'lowpass';
-
-      this.bgmBus = this.ctx.createGain();
-      this.bgmFilter.connect(this.bgmBus);
-      this.bgmBus.connect(this.ctx.destination);
+      this.initAudioGraph(this.ctx);
       this.applyBgmMix(true);
     }
     if (this.ctx.state === 'suspended') {
@@ -164,7 +312,7 @@ export class SynthAudio {
     return this.ctx;
   }
 
-  // --- Procedural 8-bar Adaptive Synthwave BGM (Menu lounge <-> Full Run) ---
+  // --- Procedural 16-bar Adaptive Synthwave BGM (Menu lounge <-> 4-Tier Dynamic Run) ---
 
   public startBgm(tierIndex = 0, mode: BgmMode = 'playing'): void {
     const wasRunning = this.bgmWanted && this.bgmTimerId !== null;
@@ -179,6 +327,7 @@ export class SynthAudio {
     if (this.muted || this.tabHidden) return;
     this.unlock();
     this.applyBgmMix(false);
+    this.syncDelayTempo(false);
     this.resumeBgmLoop();
   }
 
@@ -190,6 +339,7 @@ export class SynthAudio {
       this.jumpLiftUntil = 0;
     }
     this.applyBgmMix(false);
+    this.syncDelayTempo(false);
     if (!this.muted && !this.tabHidden) {
       this.resumeBgmLoop();
     }
@@ -200,7 +350,7 @@ export class SynthAudio {
     if (this.slideModActive === active) return;
     this.slideModActive = active;
     if (this.bgmMode === 'playing') {
-      this.applyBgmMix(false, active ? 0.11 : 0.16);
+      this.applyBgmMix(false, active ? 0.1 : 0.16);
     }
   }
 
@@ -208,19 +358,20 @@ export class SynthAudio {
     if (!this.ctx || !this.bgmFilter || !this.bgmBus) return;
     const now = this.ctx.currentTime;
 
-    let targetFreq = 9500;
+    // Higher tiers open the master ceiling slightly for brighter overdrive energy
+    let targetFreq = 8600 + this.bgmTierIndex * 950;
     let targetQ = 0.85;
-    let targetGain = 0.21;
+    let targetGain = 0.24;
 
     if (this.bgmMode === 'menu') {
-      targetFreq = 620;
+      targetFreq = 640;
       targetQ = 0.85;
-      targetGain = 0.16;
+      targetGain = 0.17;
     } else if (this.slideModActive) {
-      // Silky DJ low-pass filter sweep on the song itself while sliding!
-      targetFreq = 680;
-      targetQ = 2.8;
-      targetGain = 0.23;
+      // Silky DJ resonant low-pass filter sweep on the entire song while sliding
+      targetFreq = 650;
+      targetQ = 3.0;
+      targetGain = 0.26;
     }
 
     this.bgmFilter.frequency.cancelScheduledValues(now);
@@ -243,7 +394,13 @@ export class SynthAudio {
   }
 
   public setBgmTier(tierIndex: number): void {
-    this.bgmTierIndex = Math.max(0, Math.min(THEMES.length - 1, tierIndex));
+    const clamped = Math.max(0, Math.min(THEMES.length - 1, tierIndex));
+    if (clamped === this.bgmTierIndex) return;
+    this.bgmTierIndex = clamped;
+    this.syncDelayTempo(false);
+    if (this.bgmMode === 'playing' && !this.slideModActive) {
+      this.applyBgmMix(false, 0.4);
+    }
   }
 
   public stopBgm(): void {
@@ -274,7 +431,7 @@ export class SynthAudio {
     if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
       return this.noiseBuffer;
     }
-    const len = Math.floor(ctx.sampleRate * 0.18);
+    const len = Math.floor(ctx.sampleRate * 0.22);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
@@ -291,8 +448,7 @@ export class SynthAudio {
       return;
     }
 
-    // Menu mode glides at a relaxed 102 BPM; gameplay locks to the active tier's BPM
-    const bpm = this.bgmMode === 'menu' ? 102 : (THEMES[this.bgmTierIndex]?.bgmBpm ?? 112);
+    const bpm = this.getActiveBpm();
     const stepDur = 60 / bpm / 4; // 16th note duration
     const lookahead = 0.14;
 
@@ -303,8 +459,18 @@ export class SynthAudio {
     while (this.bgmNextNoteTime < ctx.currentTime + lookahead) {
       this.playBgmStep(ctx, this.bgmFilter, this.bgmStep, this.bgmNextNoteTime, stepDur);
       this.bgmNextNoteTime += stepDur;
-      this.bgmStep = (this.bgmStep + 1) % 128; // 8 bars * 16 steps
+      this.bgmStep = (this.bgmStep + 1) % TOTAL_STEPS;
     }
+  }
+
+  private triggerSidechainPump(time: number, isMenu: boolean): void {
+    if (!this.pumpBus) return;
+    const depth = isMenu ? 0.84 : 0.54;
+    const release = isMenu ? 0.16 : 0.18;
+    const g = this.pumpBus.gain;
+    g.cancelScheduledValues(time);
+    g.setValueAtTime(depth, time);
+    g.linearRampToValueAtTime(1.0, time + release);
   }
 
   private playChordPad(
@@ -313,32 +479,118 @@ export class SynthAudio {
     notes: readonly number[],
     time: number,
     barDur: number,
+    isSectionB: boolean,
   ): void {
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(580 + this.bgmTierIndex * 140, time);
-    filter.frequency.linearRampToValueAtTime(1080 + this.bgmTierIndex * 180, time + barDur * 0.45);
-    filter.frequency.linearRampToValueAtTime(520 + this.bgmTierIndex * 100, time + barDur * 0.96);
+    const baseCut = (isSectionB ? 660 : 560) + this.bgmTierIndex * 140;
+    filter.frequency.setValueAtTime(baseCut, time);
+    filter.frequency.linearRampToValueAtTime(baseCut + 480 + this.bgmTierIndex * 110, time + barDur * 0.48);
+    filter.frequency.linearRampToValueAtTime(baseCut * 0.85, time + barDur * 0.96);
 
+    // Balanced warm level (kept gently tucked under bass & lead)
     const padGain = ctx.createGain();
     padGain.gain.setValueAtTime(0.001, time);
-    padGain.gain.linearRampToValueAtTime(0.042, time + barDur * 0.22);
-    padGain.gain.setValueAtTime(0.036, time + barDur * 0.72);
+    padGain.gain.linearRampToValueAtTime(0.036, time + barDur * 0.2);
+    padGain.gain.setValueAtTime(0.032, time + barDur * 0.72);
     padGain.gain.exponentialRampToValueAtTime(0.001, time + barDur * 0.98);
 
     filter.connect(padGain);
     padGain.connect(dest);
+    if (this.reverbSend) padGain.connect(this.reverbSend);
 
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
-      // Subtle chorus detune for lush retro-synth width
       osc.frequency.setValueAtTime(freq, time);
-      osc.detune.setValueAtTime(idx % 2 === 0 ? -6 : 6, time);
+      osc.detune.setValueAtTime(idx % 2 === 0 ? -7 : 7, time);
       osc.connect(filter);
       osc.start(time);
       osc.stop(time + barDur);
     });
+  }
+
+  private playKick(ctx: AudioContext, dest: AudioNode, time: number, isMenu: boolean): void {
+    this.triggerSidechainPump(time, isMenu);
+
+    // Warm punchy analog kick body
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(138, time);
+    osc.frequency.exponentialRampToValueAtTime(44, time + 0.095);
+    gain.gain.setValueAtTime(isMenu ? 0.16 : 0.31, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(time);
+    osc.stop(time + 0.14);
+
+    // Subtle 12ms beater transient for punch on phone/laptop speakers
+    if (!isMenu) {
+      const click = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      click.type = 'triangle';
+      click.frequency.setValueAtTime(1250, time);
+      click.frequency.exponentialRampToValueAtTime(220, time + 0.012);
+      clickGain.gain.setValueAtTime(0.09, time);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, time + 0.014);
+      click.connect(clickGain);
+      clickGain.connect(dest);
+      click.start(time);
+      click.stop(time + 0.016);
+    }
+  }
+
+  private playSnare(ctx: AudioContext, dest: AudioNode, time: number, isFill: boolean, tierIndex: number): void {
+    // 1. Snare tonal shell body
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(isFill ? 210 : 185, time);
+    body.frequency.exponentialRampToValueAtTime(115, time + 0.075);
+    bodyGain.gain.setValueAtTime(isFill ? 0.085 : 0.115, time);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.085);
+    body.connect(bodyGain);
+    bodyGain.connect(dest);
+    body.start(time);
+    body.stop(time + 0.09);
+
+    // 2. Retro gated noise crack + reverb bloom
+    const src = ctx.createBufferSource();
+    src.buffer = this.getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isFill ? 1850 : 1450 + tierIndex * 110, time);
+    filter.Q.setValueAtTime(0.85, time);
+
+    const noiseGain = ctx.createGain();
+    const dur = isFill ? 0.085 : 0.125;
+    noiseGain.gain.setValueAtTime(isFill ? 0.09 : 0.125, time);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    src.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(dest);
+    if (this.reverbSend && !isFill) noiseGain.connect(this.reverbSend);
+
+    src.start(time);
+    src.stop(time + dur + 0.015);
+  }
+
+  private playTom(ctx: AudioContext, dest: AudioNode, time: number, freq: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.56, time + 0.11);
+    gain.gain.setValueAtTime(0.16, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.125);
+    osc.connect(gain);
+    gain.connect(dest);
+    if (this.reverbSend) gain.connect(this.reverbSend);
+    osc.start(time);
+    osc.stop(time + 0.13);
   }
 
   private playBgmStep(
@@ -351,137 +603,176 @@ export class SynthAudio {
     const bar = Math.floor(step / 16);
     this.bgmCurrentBar = bar;
     const beatStep = step % 16;
+    const isSectionB = bar >= 8;
     const harmony = PROGRESSION[bar];
     const barDur = stepDur * 16;
+    const pumpDest = this.pumpBus ?? dest;
 
-    // 1. Lush Synthwave Chord Pad on beat 1 of each bar (defines harmonic color clearly)
+    // 1. Lush Synthwave Chord Pad on beat 1 of each bar
     if (beatStep === 0) {
-      this.playChordPad(ctx, dest, harmony.pad, time, barDur);
+      this.playChordPad(ctx, pumpDest, harmony.pad, time, barDur, isSectionB);
     }
 
-    // 2. Melodic Lead Hook (lives gently in the groove; blooms bright & prominent right after player jumps!)
+    // 2. Warm Melodic Lead Hook (sits in groove; blooms with lush stereo delay & dual voice on player jump!)
     const isMenu = this.bgmMode === 'menu';
     const jumpLifted = !isMenu && time <= this.jumpLiftUntil;
     if (!isMenu && beatStep % 2 === 0) {
       const leadFreq = LEAD_MELODY[bar][beatStep / 2];
       if (leadFreq > 0) {
-        const osc = ctx.createOscillator();
-        const sub = ctx.createOscillator();
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
         const gain = ctx.createGain();
 
-        osc.type = 'sawtooth';
-        // Warm mid-range synth lead (half an octave / one octave calmer than before)
-        osc.frequency.setValueAtTime(leadFreq * 0.5, time);
-        sub.type = 'triangle';
-        sub.frequency.setValueAtTime(jumpLifted ? leadFreq : leadFreq * 0.5, time);
-        sub.detune.setValueAtTime(6, time);
+        // Warm dual-detuned analog lead in comfortable mid-register (zero piercing high pitch)
+        const baseFreq = leadFreq * 0.5;
+        osc1.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(baseFreq, time);
+        osc1.detune.setValueAtTime(-5, time);
+
+        osc2.type = 'triangle';
+        // When jump-lifted (or Section B in LV.3+), add warm harmonic sheen (capped <= 590Hz)
+        const upperFreq = jumpLifted ? Math.min(590, leadFreq) : baseFreq;
+        osc2.frequency.setValueAtTime(upperFreq, time);
+        osc2.detune.setValueAtTime(6, time);
 
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime((jumpLifted ? 2100 : 1200) + this.bgmTierIndex * 220, time);
-        filter.frequency.exponentialRampToValueAtTime(jumpLifted ? 950 : 620, time + stepDur * 3.1);
+        const openCut = (jumpLifted ? 2150 : 1280) + this.bgmTierIndex * 210 + (isSectionB ? 180 : 0);
+        filter.frequency.setValueAtTime(openCut, time);
+        filter.frequency.exponentialRampToValueAtTime(jumpLifted ? 920 : 580, time + stepDur * 3.0);
 
-        const peak = jumpLifted ? 0.135 : 0.06;
+        const peak = jumpLifted ? 0.14 : isSectionB ? 0.08 : 0.062;
         gain.gain.setValueAtTime(0.001, time);
-        gain.gain.linearRampToValueAtTime(peak, time + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 3.2);
+        gain.gain.linearRampToValueAtTime(peak, time + 0.016);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 3.15);
 
-        osc.connect(filter);
-        sub.connect(filter);
+        osc1.connect(filter);
+        osc2.connect(filter);
         filter.connect(gain);
         gain.connect(dest);
 
-        osc.start(time);
-        sub.start(time);
-        osc.stop(time + stepDur * 3.3);
-        sub.stop(time + stepDur * 3.3);
+        // Route lead into tempo-synced dotted-eighth delay & subtle reverb
+        if (this.delaySend) gain.connect(this.delaySend);
+        if (this.reverbSend) gain.connect(this.reverbSend);
+
+        osc1.start(time);
+        osc2.start(time);
+        osc1.stop(time + stepDur * 3.25);
+        osc2.stop(time + stepDur * 3.25);
       }
     }
 
-    // 3. Sparkling harmonic arpeggio (warm mid-range chord tones; opens up gently when jump-lifted)
-    const arpInterval = isMenu ? 4 : (jumpLifted || this.bgmTierIndex >= 1 ? 2 : 4);
+    // 3. Harmonic Arpeggio (expands from 8th-notes in LV.1 to shimmering 16th-note pulse in LV.2+ or when jump-lifted)
+    const arpInterval = isMenu ? 4 : jumpLifted || this.bgmTierIndex >= 1 ? 2 : 4;
     if (beatStep % arpInterval === 0) {
-      const arpIdx = ARP_ORDER[Math.floor(beatStep / 2) % ARP_ORDER.length];
+      const order = isSectionB ? ARP_ORDER_B : ARP_ORDER_A;
+      const arpIdx = order[Math.floor(beatStep / 2) % order.length];
       const freq = harmony.arp[arpIdx];
       const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
+
+      osc.type = this.bgmTierIndex >= 2 && !isMenu ? 'sawtooth' : 'triangle';
       osc.frequency.setValueAtTime(freq, time);
-      gain.gain.setValueAtTime(jumpLifted ? 0.105 : 0.055, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(jumpLifted ? 2400 : 1550 + this.bgmTierIndex * 240, time);
+
+      const amp = isMenu ? 0.042 : jumpLifted ? 0.095 : 0.052;
+      gain.gain.setValueAtTime(amp, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * (arpInterval * 0.92));
-      osc.connect(gain);
-      gain.connect(dest);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(pumpDest);
+      if (this.delaySend && (jumpLifted || isMenu)) gain.connect(this.delaySend);
+
       osc.start(time);
       osc.stop(time + stepDur * arpInterval);
     }
 
-    // 4. Warm rolling Synthwave bass (deepens & gains subtle punch while sliding!)
-    if (beatStep % 2 === 0) {
+    // 4. Rolling Synthwave Bass (8th notes in LV.1–3, driving 16th-note octave groove in LV.4; deepens on slide!)
+    const bassInterval = !isMenu && this.bgmTierIndex >= 3 ? 1 : 2;
+    if (beatStep % bassInterval === 0) {
       const root = harmony.bass;
-      const freq = beatStep % 4 === 2 ? root * 2 : root;
+      const useOctave =
+        bassInterval === 1 ? beatStep % 2 === 1 : beatStep % 4 === 2 || (this.bgmTierIndex >= 1 && beatStep === 14);
+      const freq = useOctave ? root * 2 : root;
+
       const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
+
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, time);
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(root, time);
+
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime((this.slideModActive ? 460 : 300) + this.bgmTierIndex * 70, time);
-      filter.frequency.exponentialRampToValueAtTime(150, time + stepDur * 1.6);
-      gain.gain.setValueAtTime(this.slideModActive ? 0.19 : 0.13, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 1.75);
+      const bassCut = (this.slideModActive ? 540 : 340) + this.bgmTierIndex * 75;
+      filter.frequency.setValueAtTime(bassCut, time);
+      filter.frequency.exponentialRampToValueAtTime(145, time + stepDur * (bassInterval * 0.85));
+
+      const bassPeak = this.slideModActive ? 0.2 : bassInterval === 1 ? 0.115 : 0.14;
+      gain.gain.setValueAtTime(bassPeak, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * (bassInterval * 0.9));
+
       osc.connect(filter);
+      sub.connect(filter);
       filter.connect(gain);
-      gain.connect(dest);
+      gain.connect(pumpDest);
+
       osc.start(time);
-      osc.stop(time + stepDur * 1.8);
+      sub.start(time);
+      osc.stop(time + stepDur * (bassInterval * 0.95));
+      sub.stop(time + stepDur * (bassInterval * 0.95));
     }
 
-    // 5. Balanced kick, snare & turnaround fill on bar 8 (menu keeps only soft ambient pulse)
-    const isTurnaroundFill = !isMenu && bar === 7 && (beatStep === 13 || beatStep === 14 || beatStep === 15);
-    if (beatStep === 0 || (!isMenu && beatStep === 8) || (!isMenu && this.bgmTierIndex >= 2 && beatStep === 14 && !isTurnaroundFill)) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(120, time);
-      osc.frequency.exponentialRampToValueAtTime(42, time + 0.1);
-      gain.gain.setValueAtTime(isMenu ? 0.16 : 0.28, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-      osc.connect(gain);
-      gain.connect(dest);
-      osc.start(time);
-      osc.stop(time + 0.13);
+    // 5. Tier-Evolving Synthwave Drums & Turnaround Fills
+    const isEndOfSection = !isMenu && (bar === 7 || bar === 15);
+    const isTomFill = isEndOfSection && beatStep >= 13;
+    const isMiniFill = !isMenu && (bar === 3 || bar === 11) && beatStep === 15;
+
+    // Kick: menu = beat 1; LV.1–2 = beats 1 & 3 (+ syncopated push); LV.3–4 = four-on-the-floor drive!
+    const fourOnFloor = !isMenu && this.bgmTierIndex >= 2;
+    const kickHit =
+      beatStep === 0 ||
+      (!isMenu && beatStep === 8) ||
+      (fourOnFloor && (beatStep === 4 || beatStep === 12)) ||
+      (!isMenu && !fourOnFloor && this.bgmTierIndex >= 1 && beatStep === 10 && !isTomFill);
+
+    if (kickHit && !isTomFill) {
+      this.playKick(ctx, dest, time, isMenu);
     }
 
-    if (!isMenu && (beatStep === 4 || beatStep === 12 || isTurnaroundFill)) {
-      const src = ctx.createBufferSource();
-      src.buffer = this.getNoiseBuffer(ctx);
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(isTurnaroundFill ? 1700 : 1350, time);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(isTurnaroundFill ? 0.085 : 0.11, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.095);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(dest);
-      src.start(time);
-      src.stop(time + 0.105);
+    // Snare on backbeats 2 & 4 + subtle pre-turnaround hit
+    if (!isMenu && (beatStep === 4 || beatStep === 12 || isMiniFill)) {
+      this.playSnare(ctx, dest, time, isMiniFill, this.bgmTierIndex);
     }
 
-    if (!isMenu && beatStep % 2 === 1 && !isTurnaroundFill) {
+    // Retro descending synth-tom turnaround fill on bars 8 & 16
+    if (isTomFill) {
+      const tomIdx = beatStep - 13;
+      this.playTom(ctx, dest, time, TOM_FILL_FREQS[tomIdx] ?? 146.83);
+    }
+
+    // Hi-hats: crisp closed 16ths + shimmering offbeat open hat on LV.2+
+    if (!isMenu && beatStep % 2 === 1 && !isTomFill) {
+      const isOpenHat = this.bgmTierIndex >= 1 && (beatStep === 3 || beatStep === 11);
       const src = ctx.createBufferSource();
       src.buffer = this.getNoiseBuffer(ctx);
       const filter = ctx.createBiquadFilter();
       filter.type = 'highpass';
-      filter.frequency.setValueAtTime(6400, time);
+      filter.frequency.setValueAtTime(isOpenHat ? 5800 : 6800, time);
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.025, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.03);
+      const hatDur = isOpenHat ? 0.08 : 0.028;
+      gain.gain.setValueAtTime(isOpenHat ? 0.036 : 0.024, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + hatDur);
       src.connect(filter);
       filter.connect(gain);
       gain.connect(dest);
       src.start(time);
-      src.stop(time + 0.035);
+      src.stop(time + hatDur + 0.008);
     }
   }
 
@@ -492,39 +783,54 @@ export class SynthAudio {
   }
 
   /**
-   * Jump blooms the song's own lead melody & upper arp layer for ~1.15s and chimes
-   * one soft, warm chord tone routed inside the song's BGM bus (zero harshness).
+   * Jump blooms the song's own lead melody, stereo delay, & upper arp layer for ~1.25s
+   * and chimes a warm detuned mid-register synth chord motif inside the BGM bus.
    */
   public playJump(): void {
     const ctx = this.getContext();
     if (!ctx || !this.bgmFilter) return;
     const now = ctx.currentTime;
-    this.jumpLiftUntil = now + 1.15;
+    this.jumpLiftUntil = now + 1.25;
 
     const harmony = this.getActiveHarmony();
     const noteIdx = (this.jumpPhraseIndex % 4) + 1;
     this.jumpPhraseIndex = (this.jumpPhraseIndex + 1) % 8;
-    // Stay in warm mid-register (no shrill * 2 octave spike)
     const freq = harmony.arp[Math.min(harmony.arp.length - 1, noteIdx)];
 
-    const osc = ctx.createOscillator();
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
+
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = 'sawtooth';
+    osc2.frequency.setValueAtTime(freq, now);
+    osc2.detune.setValueAtTime(7, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1650, now);
+    filter.frequency.exponentialRampToValueAtTime(680, now + 0.24);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.016);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    gain.gain.linearRampToValueAtTime(0.145, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
 
-    osc.connect(gain);
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
     gain.connect(this.bgmFilter);
-    osc.start(now);
-    osc.stop(now + 0.25);
+    if (this.delaySend) gain.connect(this.delaySend);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.28);
+    osc2.stop(now + 0.28);
   }
 
   /**
-   * Slide triggers a subtle tuned bass accent inside the BGM bus while the live
-   * filter modulation (setSlideModulation) sweeps the song itself into a deep groove.
+   * Slide triggers a warm tuned bass accent inside the BGM bus while the live
+   * filter modulation (setSlideModulation) sweeps the whole song into a deep groove.
    */
   public playSlide(): void {
     const ctx = this.getContext();
@@ -533,19 +839,25 @@ export class SynthAudio {
     const root = this.getActiveHarmony().bass;
 
     const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(root * 2, now);
     osc.frequency.exponentialRampToValueAtTime(root, now + 0.14);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.18, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(720, now);
+    filter.frequency.exponentialRampToValueAtTime(240, now + 0.16);
 
-    osc.connect(gain);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(this.bgmFilter);
     osc.start(now);
-    osc.stop(now + 0.19);
+    osc.stop(now + 0.2);
   }
 
   /** Drop-through / fast-fall blends a soft downward chord pluck inside the BGM bus. */
@@ -567,6 +879,7 @@ export class SynthAudio {
 
     osc.connect(gain);
     gain.connect(this.bgmFilter);
+    if (this.delaySend) gain.connect(this.delaySend);
     osc.start(now);
     osc.stop(now + 0.18);
   }
@@ -615,19 +928,21 @@ export class SynthAudio {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const out = this.masterCompressor ?? ctx.destination;
+    const notes = [440.0, 523.25, 659.25, 880.0];
     notes.forEach((freq, idx) => {
-      const start = now + idx * 0.065;
+      const start = now + idx * 0.06;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.11, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
+      if (this.reverbSend) gain.connect(this.reverbSend);
       osc.start(start);
-      osc.stop(start + 0.19);
+      osc.stop(start + 0.23);
     });
   }
 
@@ -635,6 +950,7 @@ export class SynthAudio {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
 
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
@@ -644,7 +960,7 @@ export class SynthAudio {
     oscGain.gain.setValueAtTime(0.18, now);
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
+    oscGain.connect(out);
     osc.start(now);
     osc.stop(now + 0.31);
 
@@ -658,7 +974,7 @@ export class SynthAudio {
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     noise.connect(filter);
     filter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
+    noiseGain.connect(out);
     noise.start(now);
   }
 
@@ -666,7 +982,8 @@ export class SynthAudio {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [587.33, 739.99, 880, 1174.66];
+    const out = this.masterCompressor ?? ctx.destination;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
       const start = now + idx * 0.05;
       const osc = ctx.createOscillator();
@@ -676,7 +993,7 @@ export class SynthAudio {
       gain.gain.setValueAtTime(0.12, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(out);
       osc.start(start);
       osc.stop(start + 0.17);
     });
@@ -686,6 +1003,7 @@ export class SynthAudio {
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -694,7 +1012,7 @@ export class SynthAudio {
     gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.23);
   }

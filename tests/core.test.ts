@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { LEAD_MELODY, PROGRESSION, SynthAudio } from '../src/audio.ts';
 import {
   ChunkGenerator,
   extractChunkTail,
@@ -715,5 +716,172 @@ test('regression(seam-and-dynamic-accel): cross-chunk seam validator rejects tig
         );
       }
     }
+  }
+});
+
+test('audio: 16-bar Synthwave engine runs all tiers, delay/reverb/sidechain graph, and gameplay SFX without invalid ramps', async () => {
+  assert.equal(PROGRESSION.length, 16, 'Expected 16-bar two-section chord progression');
+  assert.equal(LEAD_MELODY.length, 16, 'Lead melody must match 16-bar progression');
+  for (let i = 0; i < 16; i++) {
+    assert.equal(LEAD_MELODY[i].length, 8, `Bar ${i} lead must have 8 eighth-note slots`);
+    assert.ok(PROGRESSION[i].pad.length >= 4 && PROGRESSION[i].arp.length >= 5);
+  }
+
+  // Minimal Web Audio API mock enforcing strict positive values for exponentialRampToValueAtTime
+  const makeParam = (initial = 1) => ({
+    value: initial,
+    setValueAtTime(v: number) {
+      assert.ok(Number.isFinite(v), `Non-finite audio param value: ${v}`);
+      this.value = v;
+    },
+    linearRampToValueAtTime(v: number) {
+      assert.ok(Number.isFinite(v), `Non-finite linear ramp value: ${v}`);
+      this.value = v;
+    },
+    exponentialRampToValueAtTime(v: number) {
+      assert.ok(Number.isFinite(v) && v > 0, `exponentialRampToValueAtTime requires > 0, got ${v}`);
+      this.value = v;
+    },
+    cancelScheduledValues() {},
+  });
+
+  let createdNodes = 0;
+  let scheduledSteps = 0;
+  let activeIntervalFn: (() => void) | null = null;
+  let fakeNow = 0;
+
+  class MockAudioContext {
+    public state: 'running' | 'suspended' = 'running';
+    public sampleRate = 44100;
+    public destination = { connect() {} };
+    public get currentTime(): number {
+      return fakeNow;
+    }
+    public suspend(): Promise<void> {
+      this.state = 'suspended';
+      return Promise.resolve();
+    }
+    public resume(): Promise<void> {
+      this.state = 'running';
+      return Promise.resolve();
+    }
+    public createGain() {
+      createdNodes++;
+      return { gain: makeParam(1), connect() {} };
+    }
+    public createBiquadFilter() {
+      createdNodes++;
+      return { type: 'lowpass', frequency: makeParam(1000), Q: makeParam(1), connect() {} };
+    }
+    public createDynamicsCompressor() {
+      createdNodes++;
+      return {
+        threshold: makeParam(-15),
+        knee: makeParam(14),
+        ratio: makeParam(3),
+        attack: makeParam(0.01),
+        release: makeParam(0.15),
+        connect() {},
+      };
+    }
+    public createDelay() {
+      createdNodes++;
+      return { delayTime: makeParam(0.3), connect() {} };
+    }
+    public createConvolver() {
+      createdNodes++;
+      return { buffer: null as unknown, connect() {} };
+    }
+    public createBuffer(channels: number, length: number, sampleRate: number) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { sampleRate, getChannelData: (ch: number) => data[ch] };
+    }
+    public createOscillator() {
+      createdNodes++;
+      return {
+        type: 'sine',
+        frequency: makeParam(440),
+        detune: makeParam(0),
+        connect() {},
+        start() {
+          scheduledSteps++;
+        },
+        stop() {},
+      };
+    }
+    public createBufferSource() {
+      createdNodes++;
+      return {
+        buffer: null as unknown,
+        connect() {},
+        start() {
+          scheduledSteps++;
+        },
+        stop() {},
+      };
+    }
+  }
+
+  const win = globalThis.window as unknown as {
+    AudioContext?: unknown;
+    setInterval?: (fn: () => void, ms: number) => number;
+    clearInterval?: (id: number) => void;
+  };
+  const prevAudioCtx = win.AudioContext;
+  const prevSetInterval = win.setInterval;
+  const prevClearInterval = win.clearInterval;
+
+  win.AudioContext = MockAudioContext;
+  win.setInterval = (fn: () => void) => {
+    activeIntervalFn = fn;
+    return 1;
+  };
+  win.clearInterval = () => {
+    activeIntervalFn = null;
+  };
+
+  try {
+    const audio = new SynthAudio(false);
+    audio.startBgm(0, 'menu');
+    assert.ok(activeIntervalFn !== null, 'Menu BGM scheduler must start');
+
+    // Step across menu + all 4 tiers covering all 256 steps (16 bars) + jump/slide/orb/SFX
+    for (let tier = 0; tier < THEMES.length; tier++) {
+      audio.setBgmMode('playing');
+      audio.setBgmTier(tier);
+      audio.setSlideModulation(tier % 2 === 1);
+      audio.playJump();
+      audio.playSlide();
+      audio.playDropThrough();
+      audio.playLand();
+      audio.playOrb(tier * 2);
+      audio.playMilestone();
+      audio.playReward();
+      audio.playShieldBreak();
+      audio.playCrash();
+      audio.playUiClick();
+
+      // Advance 64 steps per tier -> 256 total steps (full 16-bar loop)
+      for (let tick = 0; tick < 80; tick++) {
+        fakeNow += 0.1;
+        activeIntervalFn?.();
+      }
+    }
+
+    assert.ok(createdNodes > 500 && scheduledSteps > 300, 'Expected active multi-layer synth synthesis');
+    assert.equal(audio.getDebugState().tier, 3);
+
+    // Mute and tabHidden cleanly suspend and pause scheduler
+    audio.setTabHidden(true);
+    assert.equal(activeIntervalFn, null);
+    audio.setTabHidden(false);
+    await Promise.resolve();
+    assert.ok(activeIntervalFn !== null);
+    audio.stopBgm();
+    assert.equal(activeIntervalFn, null);
+  } finally {
+    win.AudioContext = prevAudioCtx;
+    win.setInterval = prevSetInterval;
+    win.clearInterval = prevClearInterval;
   }
 });
