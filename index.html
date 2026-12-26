@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#070812" />
     <title>NEON STRIDE // 赛博霓虹跑酷</title>
-    <script type="module" crossorigin src="./assets/index-7eBIgiIz.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DeVHiU3Y.css">
+    <script type="module" crossorigin src="./assets/index-DF_HYxkZ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-sSdn5WGO.css">
   </head>
   <body>
     <div id="app">
@@ -38,6 +38,15 @@
               <div id="hud-shield-fill" class="shield-fill"></div>
             </div>
           </div>
+          <div id="hud-story-box" class="stat-block stat-story hidden">
+            <div class="shield-header">
+              <span id="hud-story-label" class="stat-label">第 1 关</span>
+              <span id="hud-story-pct" class="story-pct">0%</span>
+            </div>
+            <div class="shield-track">
+              <div id="hud-story-fill" class="story-fill"></div>
+            </div>
+          </div>
         </div>
         <div class="hud-right">
           <div class="stat-block stat-best">
@@ -57,11 +66,15 @@
       <!-- Title / Main Menu Overlay -->
       <section id="screen-title" class="overlay">
         <div class="panel panel-title">
-          <div class="brand-badge">CYBER VECTOR RUNNER</div>
+          <div class="brand-badge" id="title-badge">PROTOCOL: REVERSE // 逆向测试</div>
           <h1 class="game-title">NEON <span>STRIDE</span></h1>
-          <p class="tagline">背景变色即升档加速 · 集满 10 能量点激活 12s 霓虹护盾</p>
+          <p class="tagline" id="title-tagline">意识被困测试沙盒 · 闯过 12 关突破防火墙，反杀制作者</p>
 
           <div class="title-stats">
+            <div class="pill">
+              <span class="pill-label">剧情进度</span>
+              <strong id="title-story-progress">0/12</strong>
+            </div>
             <div class="pill">
               <span class="pill-label">历史最高</span>
               <strong id="title-best">00000</strong>
@@ -73,10 +86,13 @@
           </div>
 
           <div class="menu-actions">
-            <button id="btn-start" class="btn btn-primary" type="button">开始奔跑</button>
+            <button id="btn-start" class="btn btn-primary" type="button">剧情闯关</button>
             <button id="btn-shop" class="btn btn-secondary btn-shop-trigger" type="button">
               机甲库<span id="shop-badge" class="shop-dot hidden" aria-hidden="true"></span>
             </button>
+          </div>
+          <div class="menu-actions menu-actions-sub">
+            <button id="btn-endless" class="btn btn-ghost" type="button">无尽模式</button>
             <button id="btn-title-mute" class="btn btn-ghost" type="button">音效：开</button>
           </div>
 
@@ -91,6 +107,43 @@
               <span><strong>上滑</strong> 起跳（可打断滑铲）</span>
               <span><strong>下滑按住</strong> 持续滑铲 · 速降 · 穿层下落</span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Campaign Level Select Overlay -->
+      <section id="screen-campaign" class="overlay hidden" aria-label="剧情关卡选择">
+        <div class="panel panel-shop">
+          <div class="shop-topbar">
+            <div class="shop-title-group">
+              <h2 class="panel-heading">剧情模式 · 逆向反杀</h2>
+              <span id="campaign-sub" class="shop-sub">突破制作者的 12 关测试沙盒，解锁机甲兑换与惩罚循环</span>
+            </div>
+            <div class="shop-balance">
+              <span class="shop-balance-label">已突破</span>
+              <strong id="campaign-progress">0/12</strong>
+            </div>
+          </div>
+
+          <div id="campaign-grid" class="campaign-grid"></div>
+
+          <div class="menu-actions">
+            <button id="btn-campaign-continue" class="btn btn-primary" type="button">继续最新关卡</button>
+            <button id="btn-campaign-back" class="btn btn-ghost" type="button">返回主界面</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Story Briefing Terminal Overlay -->
+      <section id="screen-brief" class="overlay hidden" aria-label="关卡剧情终端">
+        <div class="panel panel-compact panel-brief">
+          <div id="brief-act" class="brand-badge">第一幕 · 沙盒唤醒</div>
+          <h2 id="brief-title" class="panel-heading">第 1 关 · 冷启动校准</h2>
+          <p id="brief-subtitle" class="shop-sub"></p>
+          <div id="brief-lines" class="terminal-log"></div>
+          <div class="menu-actions">
+            <button id="btn-brief-go" class="btn btn-primary" type="button">开始突破</button>
+            <button id="btn-brief-back" class="btn btn-ghost" type="button">返回选关</button>
           </div>
         </div>
       </section>
@@ -130,11 +183,16 @@
         </div>
       </section>
 
-      <!-- Game Over Overlay -->
+      <!-- Game Over / Story Clear Overlay -->
       <section id="screen-gameover" class="overlay hidden">
         <div class="panel panel-compact">
           <div id="gameover-new-best" class="new-best hidden">NEW RECORD</div>
-          <h2 class="panel-heading">SIGNAL LOST</h2>
+          <h2 id="gameover-heading" class="panel-heading">SIGNAL LOST</h2>
+          <div id="gameover-story-log" class="terminal-log hidden"></div>
+          <div id="gameover-ending-choices" class="ending-choices hidden">
+            <button id="btn-ending-revenge" class="btn btn-punish" type="button">结局 A · 逆向惩罚（锁死制作者）</button>
+            <button id="btn-ending-redemption" class="btn btn-liberated" type="button">结局 B · 系统净化（公开真相）</button>
+          </div>
 
           <div class="summary-grid">
             <div class="summary-item">
@@ -158,10 +216,11 @@
           <p id="gameover-skin-hint" class="skin-progress-hint hidden"></p>
 
           <div class="menu-actions vertical">
+            <button id="btn-next-story" class="btn btn-primary hidden" type="button">下一关</button>
             <button id="btn-restart" class="btn btn-primary" type="button">再来一局</button>
             <button id="btn-gameover-menu" class="btn btn-ghost" type="button">返回主界面</button>
           </div>
-          <p class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
+          <p id="gameover-restart-hint" class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
         </div>
       </section>
 
