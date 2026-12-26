@@ -1,6 +1,6 @@
 import { SynthAudio } from './audio.ts';
 import { ChunkGenerator } from './chunks.ts';
-import { getSkinById, isValidSkinId, resolveSkinColors, SKINS, type SkinDef } from './skins.ts';
+import { getSkinById, isValidSkinId, resolveSkinColors, SKINS, type SkinDef, type SkinPerks } from './skins.ts';
 import { loadSaveData, persistSaveData } from './storage.ts';
 import {
   PHYSICS,
@@ -55,8 +55,10 @@ export interface HudSnapshot {
   energy: number;
   bestScore: number;
   shieldCharge: number;
+  shieldChargeCost: number;
   shieldActive: boolean;
   shieldTimer: number;
+  shieldDuration: number;
   comboMultiplier: number;
   difficultyTag: string;
   difficultyColor: string;
@@ -202,6 +204,10 @@ export class NeonRunnerGame {
 
   public getEquippedSkin(): SkinDef {
     return getSkinById(this.save.equippedSkin);
+  }
+
+  public getSkinPerks(): SkinPerks {
+    return this.getEquippedSkin().perks;
   }
 
   public getNextUnlockableSkin(): SkinDef | null {
@@ -456,6 +462,21 @@ export class NeonRunnerGame {
     const startChunk = this.chunks.createStartChunk();
     this.appendChunk(startChunk);
     this.ensureWorldGenerated();
+
+    const perks = this.getSkinPerks();
+    if (perks.startShieldDuration > 0) {
+      const skin = this.getEquippedSkin();
+      const colors = resolveSkinColors(skin, this.getCurrentTheme());
+      this.shieldTimer = perks.startShieldDuration;
+      this.spawnRing(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, colors.secondary, 14, 0.34);
+      this.spawnFloatingText(
+        this.player.x + WORLD.PLAYER_STAND_W / 2,
+        this.player.y - WORLD.PLAYER_STAND_H - 12,
+        `${skin.code} SHIELD ${perks.startShieldDuration}s`,
+        colors.secondary,
+        1.1,
+      );
+    }
   }
 
   private appendChunk(chunk: ReturnType<ChunkGenerator['createStartChunk']>): void {
@@ -575,7 +596,7 @@ export class NeonRunnerGame {
       this.player.squashX = 1.18;
       this.player.squashY = 0.82;
       this.audio.playSlide();
-      this.spawnBurst(this.player.x + 8, this.player.y - 4, this.getCurrentTheme().primary, 6, 'square');
+      this.spawnSlideStartFx();
     }
   }
 
@@ -598,7 +619,7 @@ export class NeonRunnerGame {
     this.player.squashY = 1.28;
 
     this.audio.playJump();
-    this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y, this.getCurrentTheme().player, 8, 'square');
+    this.spawnJumpFx();
     return true;
   }
 
@@ -709,6 +730,24 @@ export class NeonRunnerGame {
         rotation: 0,
         vRot: 0,
       });
+    } else if (skin.trailStyle === 'apex') {
+      const palette = [colors.primary, colors.secondary, colors.visor];
+      for (let i = 0; i < 2; i++) {
+        this.particles.push({
+          x: emitX,
+          y: box.y + box.h * (0.2 + Math.random() * 0.65),
+          vx: -this.speed * 0.5 - Math.random() * 90,
+          vy: (Math.random() - 0.5) * 70,
+          size: 3.5 + Math.random() * 3,
+          color: palette[(i + Math.floor(this.elapsedTime * 12)) % palette.length],
+          alpha: 0.95,
+          life: 0.3,
+          maxLife: 0.3,
+          shape: 'shard',
+          rotation: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 16,
+        });
+      }
     }
   }
 
@@ -816,21 +855,8 @@ export class NeonRunnerGame {
     this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 14);
     if (this.player.grounded) {
       this.player.runCycle += dt * (this.speed / 28);
-      if (this.player.sliding && Math.random() < 0.55) {
-        this.particles.push({
-          x: this.player.x + 4,
-          y: this.player.y - 2,
-          vx: -this.speed * 0.45 - Math.random() * 80,
-          vy: -25 - Math.random() * 55,
-          size: 3 + Math.random() * 2.5,
-          color: this.getCurrentTheme().secondary,
-          alpha: 0.9,
-          life: 0.24,
-          maxLife: 0.24,
-          shape: 'square',
-          rotation: 0,
-          vRot: 0,
-        });
+      if (this.player.sliding) {
+        this.emitSlideLoopFx();
       }
     }
 
@@ -841,7 +867,7 @@ export class NeonRunnerGame {
     this.updateFloatingTexts(dt);
 
     // 8. Collect orbs & process combo / shield charge rewards
-    this.checkOrbPickups();
+    this.checkOrbPickups(dt);
 
     // 9. Abyss fall (always fatal) & hazard collisions (absorbed by Neon Shield if active)
     if (this.player.y > WORLD.ABYSS_DEATH_Y) {
@@ -981,15 +1007,16 @@ export class NeonRunnerGame {
   }
 
   public collectOrbReward(x: number, y: number): void {
+    const perks = this.getSkinPerks();
     this.runEnergy += 1;
     this.comboCount += 1;
-    this.comboTimer = PHYSICS.COMBO_WINDOW;
+    this.comboTimer = perks.comboWindow;
     this.comboMultiplier = Math.min(
       PHYSICS.MAX_COMBO_MULTIPLIER,
       1 + Math.floor(this.comboCount / 4),
     );
 
-    const gained = PHYSICS.ORB_SCORE_BONUS * this.comboMultiplier;
+    const gained = Math.round(PHYSICS.ORB_SCORE_BONUS * this.comboMultiplier * perks.orbScoreMultiplier);
     this.bonusScore += gained;
     this.audio.playOrb(this.comboCount - 1);
 
@@ -1003,35 +1030,22 @@ export class NeonRunnerGame {
       this.comboMultiplier > 1 ? 1.08 : 0.95,
     );
 
-    // Every 10 energy orbs grants Neon Shield (+100) or Overcharge (+200 if shield already up)
+    // Charge Neon Shield (standard 10 orbs; faster on higher-tier skins)
     this.shieldCharge += 1;
-    if (this.shieldCharge >= PHYSICS.SHIELD_CHARGE_COST) {
+    if (this.shieldCharge >= perks.shieldChargeCost) {
       this.shieldCharge = 0;
       this.audio.playReward();
       const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
       const py = this.player.y - WORLD.PLAYER_STAND_H - 12;
 
       if (!this.shieldActive) {
-        this.shieldTimer = PHYSICS.SHIELD_DURATION;
+        this.shieldTimer = perks.shieldDuration;
         this.bonusScore += PHYSICS.SHIELD_BONUS_SCORE;
         this.spawnBurst(px, this.player.y - 26, theme.primary, 16, 'square');
-        this.particles.push({
-          x: px,
-          y: this.player.y - 26,
-          vx: 0,
-          vy: 0,
-          size: 16,
-          color: theme.primary,
-          alpha: 1,
-          life: 0.36,
-          maxLife: 0.36,
-          shape: 'ring',
-          rotation: 0,
-          vRot: 0,
-        });
-        this.spawnFloatingText(px, py, `SHIELD ${PHYSICS.SHIELD_DURATION}s +${PHYSICS.SHIELD_BONUS_SCORE}`, theme.primary, 1.25);
+        this.spawnRing(px, this.player.y - 26, theme.primary, 16, 0.36);
+        this.spawnFloatingText(px, py, `SHIELD ${perks.shieldDuration}s +${PHYSICS.SHIELD_BONUS_SCORE}`, theme.primary, 1.25);
       } else {
-        this.shieldTimer = PHYSICS.SHIELD_DURATION;
+        this.shieldTimer = perks.shieldDuration;
         this.bonusScore += PHYSICS.OVERCHARGE_BONUS_SCORE;
         this.spawnBurst(px, this.player.y - 26, theme.orb, 18, 'square');
         this.spawnFloatingText(px, py, `SHIELD MAX +${PHYSICS.OVERCHARGE_BONUS_SCORE}`, theme.orb, 1.3);
@@ -1039,8 +1053,11 @@ export class NeonRunnerGame {
     }
   }
 
-  private checkOrbPickups(): void {
+  private checkOrbPickups(dt: number): void {
     const pBox = this.getPlayerVisualRect();
+    const pCx = pBox.x + pBox.w / 2;
+    const pCy = pBox.y + pBox.h / 2;
+    const magnetRadius = this.getSkinPerks().orbMagnetRadius;
     const pickupBox: Rect = {
       x: pBox.x - 10,
       y: pBox.y - 10,
@@ -1050,6 +1067,19 @@ export class NeonRunnerGame {
 
     for (const o of this.orbs) {
       if (o.collected) continue;
+
+      if (magnetRadius > 0) {
+        const dx = pCx - o.x;
+        const dy = pCy - o.y;
+        const dist = Math.hypot(dx, dy);
+        const pullRange = magnetRadius + Math.max(pBox.w, pBox.h) * 0.5 + o.radius;
+        if (dist > 1 && dist <= pullRange) {
+          const pullStep = Math.min(dist, (440 + magnetRadius * 5) * dt);
+          o.x += (dx / dist) * pullStep;
+          o.y += (dy / dist) * pullStep;
+        }
+      }
+
       const orbRect: Rect = {
         x: o.x - o.radius,
         y: o.y - o.radius,
@@ -1074,6 +1104,7 @@ export class NeonRunnerGame {
       h: vis.h + m * 2,
     };
     const theme = this.getCurrentTheme();
+    const nearMissBonus = this.getSkinPerks().nearMissBonus;
     for (const h of this.hazards) {
       if (h.graze === 'awarded') continue;
       if (h.x + h.w > vis.x) {
@@ -1081,12 +1112,12 @@ export class NeonRunnerGame {
       } else if (h.graze === 'pending') {
         h.graze = 'awarded';
         this.nearMissCount += 1;
-        this.bonusScore += PHYSICS.NEAR_MISS_BONUS;
+        this.bonusScore += nearMissBonus;
         this.audio.playCloseCall();
         const px = vis.x + vis.w / 2;
         const py = vis.y - 8;
         this.spawnBurst(px, py + 12, theme.primary, 5, 'square');
-        this.spawnFloatingText(px, py, `CLOSE CALL +${PHYSICS.NEAR_MISS_BONUS}`, '#7df9ff', 1.05);
+        this.spawnFloatingText(px, py, `CLOSE CALL +${nearMissBonus}`, '#7df9ff', 1.05);
       }
     }
   }
@@ -1210,6 +1241,157 @@ export class NeonRunnerGame {
     });
   }
 
+  private spawnRing(x: number, y: number, color: string, size = 12, life = 0.28): void {
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size,
+      color,
+      alpha: 1,
+      life,
+      maxLife: life,
+      shape: 'ring',
+      rotation: 0,
+      vRot: 0,
+    });
+  }
+
+  private spawnJumpFx(): void {
+    const skin = this.getEquippedSkin();
+    const colors = resolveSkinColors(skin, this.getCurrentTheme());
+    const fx = this.player.x + WORLD.PLAYER_STAND_W / 2;
+    const fy = this.player.y;
+
+    if (skin.tier === 0) {
+      this.spawnBurst(fx, fy, colors.primary, 8, 'square');
+      return;
+    }
+
+    if (skin.tier === 1) {
+      // Volt: electric pulse ring + crisp cyan/white sparks
+      this.spawnRing(fx, fy - 4, colors.primary, 10, 0.22);
+      this.spawnBurst(fx, fy, colors.primary, 8, 'shard');
+      this.spawnBurst(fx, fy - 4, colors.visor, 4, 'square');
+      return;
+    }
+
+    if (skin.tier === 2) {
+      // Crimson: dual offset shockwaves + magenta/gold shards
+      this.spawnRing(fx - 5, fy - 4, colors.secondary, 10, 0.24);
+      this.spawnRing(fx + 3, fy - 6, colors.primary, 14, 0.28);
+      this.spawnBurst(fx, fy, colors.primary, 9, 'shard');
+      this.spawnBurst(fx, fy - 6, colors.secondary, 5, 'square');
+      return;
+    }
+
+    if (skin.tier === 3) {
+      // Solar: double corona rings + rising molten embers
+      this.spawnRing(fx, fy - 4, colors.primary, 12, 0.26);
+      this.spawnRing(fx, fy - 8, colors.secondary, 18, 0.34);
+      this.spawnBurst(fx, fy, colors.primary, 10, 'shard');
+      this.spawnBurst(fx, fy - 6, colors.secondary, 8, 'square');
+      return;
+    }
+
+    if (skin.tier === 4) {
+      // Ghost (tier 4): triple holographic phase rings + violet/cyan starburst
+      this.spawnRing(fx, fy - 2, colors.primary, 10, 0.24);
+      this.spawnRing(fx, fy - 8, colors.secondary, 16, 0.32);
+      this.spawnRing(fx, fy - 14, colors.visor, 22, 0.38);
+      this.spawnBurst(fx, fy, colors.primary, 12, 'shard');
+      this.spawnBurst(fx, fy - 10, colors.secondary, 10, 'shard');
+      return;
+    }
+
+    // Apex (tier 5): quad supernova prism rings + tri-color starburst
+    this.spawnRing(fx, fy - 2, colors.primary, 10, 0.22);
+    this.spawnRing(fx, fy - 8, colors.secondary, 16, 0.3);
+    this.spawnRing(fx, fy - 14, colors.visor, 22, 0.38);
+    this.spawnRing(fx, fy - 20, '#ffffff', 28, 0.44);
+    this.spawnBurst(fx, fy, colors.primary, 12, 'shard');
+    this.spawnBurst(fx, fy - 8, colors.secondary, 10, 'shard');
+    this.spawnBurst(fx, fy - 14, colors.visor, 8, 'shard');
+  }
+
+  private spawnSlideStartFx(): void {
+    const skin = this.getEquippedSkin();
+    const colors = resolveSkinColors(skin, this.getCurrentTheme());
+    const fx = this.player.x + 8;
+    const fy = this.player.y - 4;
+
+    if (skin.tier === 0) {
+      this.spawnBurst(fx, fy, colors.primary, 6, 'square');
+      return;
+    }
+
+    if (skin.tier === 1) {
+      this.spawnRing(fx + 10, fy - 4, colors.primary, 8, 0.2);
+      this.spawnBurst(fx, fy, colors.primary, 8, 'shard');
+      return;
+    }
+
+    if (skin.tier === 2) {
+      this.spawnRing(fx + 12, fy - 6, colors.primary, 10, 0.24);
+      this.spawnBurst(fx, fy, colors.primary, 8, 'shard');
+      this.spawnBurst(fx + 12, fy - 6, colors.secondary, 6, 'square');
+      return;
+    }
+
+    if (skin.tier === 3) {
+      this.spawnRing(fx + 14, fy - 6, colors.primary, 12, 0.26);
+      this.spawnRing(fx + 6, fy - 4, colors.secondary, 8, 0.22);
+      this.spawnBurst(fx, fy, colors.primary, 10, 'shard');
+      this.spawnBurst(fx + 10, fy - 4, colors.secondary, 6, 'square');
+      return;
+    }
+
+    if (skin.tier === 4) {
+      // Ghost (tier 4): holographic phase dash wave
+      this.spawnRing(fx + 16, fy - 8, colors.secondary, 12, 0.26);
+      this.spawnRing(fx + 6, fy - 6, colors.primary, 18, 0.32);
+      this.spawnBurst(fx, fy, colors.primary, 10, 'shard');
+      this.spawnBurst(fx + 14, fy - 8, colors.secondary, 8, 'shard');
+      return;
+    }
+
+    // Apex (tier 5): tri-ring rainbow supernova slide burst
+    this.spawnRing(fx + 18, fy - 8, colors.primary, 12, 0.24);
+    this.spawnRing(fx + 10, fy - 6, colors.secondary, 18, 0.32);
+    this.spawnRing(fx + 2, fy - 4, colors.visor, 24, 0.38);
+    this.spawnBurst(fx, fy, colors.primary, 10, 'shard');
+    this.spawnBurst(fx + 12, fy - 6, colors.secondary, 8, 'shard');
+    this.spawnBurst(fx + 20, fy - 10, colors.visor, 6, 'shard');
+  }
+
+  private emitSlideLoopFx(): void {
+    const skin = this.getEquippedSkin();
+    const colors = resolveSkinColors(skin, this.getCurrentTheme());
+    const chance = 0.55 + skin.tier * 0.1;
+    if (Math.random() >= chance) return;
+
+    const count = skin.tier >= 3 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const useAlt = skin.tier >= 2 && (i === 1 || Math.random() < 0.45);
+      const shape: 'square' | 'shard' = skin.tier >= 1 && Math.random() < 0.65 ? 'shard' : 'square';
+      this.particles.push({
+        x: this.player.x + 4 + Math.random() * 14,
+        y: this.player.y - 2 - Math.random() * (skin.tier >= 3 ? 12 : 4),
+        vx: -this.speed * (0.45 + skin.tier * 0.06) - Math.random() * 90,
+        vy: -25 - Math.random() * (55 + skin.tier * 14),
+        size: 3 + Math.random() * (2.5 + skin.tier * 0.6),
+        color: useAlt ? colors.secondary : colors.primary,
+        alpha: 0.92,
+        life: 0.22 + skin.tier * 0.025,
+        maxLife: 0.22 + skin.tier * 0.025,
+        shape,
+        rotation: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 14,
+      });
+    }
+  }
+
   private spawnBurst(
     x: number,
     y: number,
@@ -1253,6 +1435,9 @@ export class NeonRunnerGame {
       }
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
+    if (this.particles.length > 200) {
+      this.particles.splice(0, this.particles.length - 200);
+    }
   }
 
   private updateAfterimages(dt: number, scrollDx = 0): void {
@@ -1275,7 +1460,8 @@ export class NeonRunnerGame {
     const score = this.getScore();
     const shieldTenths = Math.ceil(this.shieldTimer * 10);
     const tier = this.getCurrentTheme();
-    const key = `${score}|${this.runEnergy}|${this.shieldCharge}|${shieldTenths}|${this.comboMultiplier}|${tier.level}`;
+    const perks = this.getSkinPerks();
+    const key = `${score}|${this.runEnergy}|${this.shieldCharge}|${perks.shieldChargeCost}|${shieldTenths}|${this.comboMultiplier}|${tier.level}`;
     if (force || key !== this.lastHudKey) {
       this.lastHudKey = key;
       this.hooks.onHudUpdate({
@@ -1283,8 +1469,10 @@ export class NeonRunnerGame {
         energy: this.runEnergy,
         bestScore: Math.max(this.save.bestScore, score),
         shieldCharge: this.shieldCharge,
+        shieldChargeCost: perks.shieldChargeCost,
         shieldActive: this.shieldActive,
         shieldTimer: this.shieldTimer,
+        shieldDuration: perks.shieldDuration,
         comboMultiplier: this.comboMultiplier,
         difficultyTag: tier.tag,
         difficultyColor: tier.primary,
