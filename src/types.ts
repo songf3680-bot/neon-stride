@@ -1,5 +1,9 @@
 export type GameState = 'TITLE' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
+export type RunMode = 'endless' | 'story';
+
+export type StoryEnding = 'revenge' | 'redemption';
+
 export type SkinId = 'default' | 'volt' | 'emerald' | 'crimson' | 'frost' | 'solar' | 'ghost' | 'apex';
 
 export type InputSource = 'keyboard' | 'touch';
@@ -24,7 +28,20 @@ export interface Platform {
   tier: 0 | 1 | 2;
 }
 
-export type HazardKind = 'spike' | 'barrier' | 'laser_low' | 'drone';
+export type HazardKind =
+  | 'spike'
+  | 'barrier'
+  | 'laser_low'
+  | 'drone'
+  | 'saw'
+  | 'flame_vent'
+  | 'tesla'
+  | 'pendulum';
+
+/** Hazards that must be cleared by sliding underneath rather than jumping over. */
+export function isOverheadHazard(kind: HazardKind): boolean {
+  return kind === 'laser_low' || kind === 'drone' || kind === 'tesla' || kind === 'pendulum';
+}
 
 export interface Hazard {
   id: number;
@@ -111,6 +128,9 @@ export interface SaveData {
   unlockedSkins: SkinId[];
   equippedSkin: SkinId;
   seenTutorial: boolean;
+  clearedStoryLevels: number[];
+  campaignCompleted: boolean;
+  storyEnding: StoryEnding | null;
 }
 
 export interface RunSummary {
@@ -119,6 +139,12 @@ export interface RunSummary {
   bestScore: number;
   totalEnergy: number;
   isNewBest: boolean;
+  mode?: RunMode;
+  storyLevelId?: number;
+  storyCleared?: boolean;
+  storyFirstClear?: boolean;
+  storyRewardEnergy?: number;
+  campaignJustCompleted?: boolean;
 }
 
 export const WORLD = {

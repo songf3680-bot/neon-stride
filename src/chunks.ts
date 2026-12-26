@@ -2,6 +2,7 @@ import {
   PHYSICS,
   THEMES,
   WORLD,
+  isOverheadHazard,
   type EnergyOrb,
   type Hazard,
   type HazardKind,
@@ -72,7 +73,7 @@ export function minSeamClearance(
   speed: number,
   prevKind: HazardKind | 'gap' | null,
 ): number {
-  if (prevKind === 'laser_low' || prevKind === 'drone') {
+  if (prevKind && prevKind !== 'gap' && isOverheadHazard(prevKind)) {
     // Min slide duration (0.34s) + standup/reaction window (~0.32s)
     return Math.max(195, Math.round(speed * (PHYSICS.KEYBOARD_MIN_SLIDE_DURATION + 0.32)));
   }
@@ -283,7 +284,7 @@ export function validateChunkReachability(
 
   for (let i = 0; i < hazards.length; i++) {
     const h = hazards[i];
-    if (h.kind === 'laser_low' || h.kind === 'drone') {
+    if (isOverheadHazard(h.kind)) {
       // Verify sliding player hurtbox clears worst-case lowest hazard bottom (including drone vertical bob)
       const worstBottom = h.baseY + h.h + h.bobAmp - (h.h + h.bobAmp * 2) * (WORLD.HITBOX_SHRINK / 2);
       const slideHurtboxTop = WORLD.GROUND_Y - slidePlayerTopOffset;
@@ -775,6 +776,77 @@ export class ChunkGenerator {
     });
   }
 
+  private addSaw(hazards: Hazard[], x: number, surfaceY: number): void {
+    const w = 46;
+    const h = 30;
+    hazards.push({
+      id: this.uid(),
+      kind: 'saw',
+      x,
+      y: surfaceY - h,
+      w,
+      h,
+      baseY: surfaceY - h,
+      bobAmp: 0,
+      bobPhase: 0,
+    });
+  }
+
+  private addFlameVent(hazards: Hazard[], x: number, surfaceY: number): void {
+    const w = 36;
+    const h = 48;
+    hazards.push({
+      id: this.uid(),
+      kind: 'flame_vent',
+      x,
+      y: surfaceY - h,
+      w,
+      h,
+      baseY: surfaceY - h,
+      bobAmp: 0,
+      bobPhase: 0,
+    });
+  }
+
+  private addTesla(hazards: Hazard[], x: number, surfaceY: number, w = 66): void {
+    const h = 24;
+    const y = surfaceY - 36 - h;
+    hazards.push({
+      id: this.uid(),
+      kind: 'tesla',
+      x,
+      y,
+      w,
+      h,
+      baseY: y,
+      bobAmp: 0,
+      bobPhase: 0,
+    });
+  }
+
+  private addPendulum(
+    hazards: Hazard[],
+    x: number,
+    surfaceY: number,
+    rng: () => number,
+    w = 38,
+  ): void {
+    const h = 32;
+    // 36px base clearance (33px at lowest bob) guarantees standing hits at any phase while sliding clears safely.
+    const y = surfaceY - 36 - h;
+    hazards.push({
+      id: this.uid(),
+      kind: 'pendulum',
+      x,
+      y,
+      w,
+      h,
+      baseY: y,
+      bobAmp: 3,
+      bobPhase: rng() * Math.PI * 2,
+    });
+  }
+
   private addOrbLine(orbs: EnergyOrb[], startX: number, y: number, count: number, spacing = 38): void {
     for (let i = 0; i < count; i++) {
       orbs.push({
@@ -879,14 +951,56 @@ export class ChunkGenerator {
     if (difficultyIndex <= 0) {
       candidates =
         score >= 70
-          ? ['warmup_hurdles', 'slide_gate_run', 'rail_choice', 'abyss_hop']
-          : ['warmup_hurdles', 'slide_gate_run', 'rail_choice'];
+          ? [
+              'warmup_hurdles',
+              'slide_gate_run',
+              'rail_choice',
+              'abyss_hop',
+            ]
+          : [
+              'warmup_hurdles',
+              'slide_gate_run',
+              'rail_choice',
+            ];
     } else if (difficultyIndex === 1) {
-      candidates = ['warmup_hurdles', 'slide_gate_run', 'rail_choice', 'abyss_hop', 'sky_bridge_over_abyss', 'double_tier_climb'];
+      candidates = [
+        'warmup_hurdles',
+        'slide_gate_run',
+        'rail_choice',
+        'abyss_hop',
+        'sky_bridge_over_abyss',
+        'double_tier_climb',
+        'twin_saw_gate',
+        'sawmill_rush',
+        'tesla_torrent',
+      ];
     } else if (difficultyIndex === 2) {
-      candidates = ['slide_gate_run', 'rail_choice', 'abyss_hop', 'sky_bridge_over_abyss', 'double_tier_climb', 'drone_gauntlet', 'drop_dive_combo'];
+      candidates = [
+        'slide_gate_run',
+        'rail_choice',
+        'abyss_hop',
+        'sky_bridge_over_abyss',
+        'double_tier_climb',
+        'drone_gauntlet',
+        'drop_dive_combo',
+        'twin_saw_gate',
+        'sawmill_rush',
+        'tesla_torrent',
+        'reactor_bypass',
+      ];
     } else {
-      candidates = ['abyss_hop', 'sky_bridge_over_abyss', 'double_tier_climb', 'drone_gauntlet', 'drop_dive_combo', 'rail_choice'];
+      candidates = [
+        'abyss_hop',
+        'sky_bridge_over_abyss',
+        'double_tier_climb',
+        'drone_gauntlet',
+        'drop_dive_combo',
+        'rail_choice',
+        'twin_saw_gate',
+        'sawmill_rush',
+        'tesla_torrent',
+        'reactor_bypass',
+      ];
     }
 
     // Pick without allocating a filtered copy
@@ -936,6 +1050,10 @@ export class ChunkGenerator {
     const runway = minRunwayForSpeed(speed, difficultyIndex);
     const safeGap = maxSafeGapForSpeed(speed);
     const slideW = Math.min(122, Math.max(76, Math.round(speed * 0.23)));
+    const exitRunway = Math.max(
+      runway * 1.05,
+      minSeamClearance(nextTierSpeedForIndex(difficultyIndex), 'spike'),
+    );
 
     switch (name) {
       case 'warmup_hurdles': {
@@ -1093,6 +1211,79 @@ export class ChunkGenerator {
         orbs.push({ id: this.uid(), x: diveStartX + 38, y: WORLD.GROUND_Y - 38, radius: 9, collected: false });
         this.addOrbLine(orbs, diveStartX + 78, WORLD.GROUND_Y - 22, 4, 40);
 
+        return { name, startX, endX: startX + totalW, platforms, hazards, orbs };
+      }
+
+      case 'twin_saw_gate': {
+        const firstX = startX + runway * 0.95;
+        const secondX = firstX + runway * 1.3;
+        const totalW = secondX + 46 - startX + exitRunway;
+        this.addGround(platforms, startX, totalW);
+
+        this.addSaw(hazards, firstX, WORLD.GROUND_Y);
+        this.addOrbArc(orbs, firstX - 44, firstX + 70, WORLD.GROUND_Y - 24, 62, 5);
+        this.addSaw(hazards, secondX, WORLD.GROUND_Y);
+        this.addOrbArc(orbs, secondX - 44, secondX + 70, WORLD.GROUND_Y - 24, 62, 5);
+        return { name, startX, endX: startX + totalW, platforms, hazards, orbs };
+      }
+
+      case 'sawmill_rush': {
+        const sawX = startX + runway * 0.95;
+        const ventX = sawX + runway * 1.3;
+        const totalW = ventX + 36 - startX + exitRunway;
+        this.addGround(platforms, startX, totalW);
+
+        this.addSaw(hazards, sawX, WORLD.GROUND_Y);
+        this.addOrbArc(orbs, sawX - 44, sawX + 70, WORLD.GROUND_Y - 24, 62, 5);
+        this.addFlameVent(hazards, ventX, WORLD.GROUND_Y);
+        this.addOrbArc(orbs, ventX - 42, ventX + 74, WORLD.GROUND_Y - 24, 72, 5);
+        return { name, startX, endX: startX + totalW, platforms, hazards, orbs };
+      }
+
+      case 'tesla_torrent': {
+        const teslaX = startX + runway * 0.95;
+        const pendulumX = teslaX + 66 + runway * 1.2;
+        const totalW = pendulumX + 38 - startX + exitRunway;
+        this.addGround(platforms, startX, totalW);
+
+        this.addTesla(hazards, teslaX, WORLD.GROUND_Y);
+        this.addOrbLine(orbs, teslaX - 8, WORLD.GROUND_Y - 18, 4, 28);
+        this.addPendulum(hazards, pendulumX, WORLD.GROUND_Y, rng);
+        this.addOrbLine(orbs, pendulumX - 8, WORLD.GROUND_Y - 18, 3, 34);
+        return { name, startX, endX: startX + totalW, platforms, hazards, orbs };
+      }
+
+      case 'reactor_bypass': {
+        const railX = startX + runway * 0.95;
+        const railW = Math.max(runway + slideW + 120, Math.round(speed * 1.1));
+        const railEndX = railX + railW;
+        // The rail only bypasses the flame vent. Leave a full landing/reaction
+        // lane after stepping off the rail before requiring a pendulum slide.
+        const pendulumGap = Math.max(
+          runway,
+          minSeamClearance(nextTierSpeedForIndex(difficultyIndex), 'pendulum'),
+        );
+        const pendulumX = railEndX + pendulumGap;
+        const totalW = pendulumX + 38 - startX + exitRunway;
+        this.addGround(platforms, startX, totalW);
+        this.addRail(platforms, railX, railW, 1);
+
+        this.addOrbArc(orbs, railX - 78, railX + 16, WORLD.GROUND_Y - 26, 84, 3);
+        this.addOrbLine(orbs, railX + 46, WORLD.TIER1_Y - 24, 5, Math.max(40, Math.floor((railW - 92) / 4)));
+        // Dropping guide orbs follow the natural step-off free-fall arc from TIER1_Y to GROUND_Y.
+        const stepOffCenterX = railEndX + WORLD.PLAYER_STAND_W / 2 - 5;
+        const dropTime = Math.sqrt((WORLD.GROUND_Y - WORLD.TIER1_Y) / (0.5 * PHYSICS.GRAVITY));
+        for (const frac of [0.45, 0.82]) {
+          const t = dropTime * frac;
+          const orbX = Math.round(stepOffCenterX + speed * t);
+          const orbY = Math.round(WORLD.TIER1_Y + 0.5 * PHYSICS.GRAVITY * t * t - WORLD.PLAYER_STAND_H / 2);
+          orbs.push({ id: this.uid(), x: orbX, y: orbY, radius: 9, collected: false });
+        }
+
+        const ventX = railX + 30;
+        this.addFlameVent(hazards, ventX, WORLD.GROUND_Y);
+        this.addPendulum(hazards, pendulumX, WORLD.GROUND_Y, rng);
+        this.addOrbLine(orbs, pendulumX - 8, WORLD.GROUND_Y - 18, 3, 30);
         return { name, startX, endX: startX + totalW, platforms, hazards, orbs };
       }
 

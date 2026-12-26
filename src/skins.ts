@@ -29,6 +29,8 @@ export interface SkinDef {
   skillTitle: string;
   skillDesc: string;
   cost: number;
+  /** Story level that must be cleared before this skin can be purchased (0 = available immediately). */
+  requiredStoryLevel: number;
   /** Primary outline/glow color; null means follow active difficulty theme color. */
   primary: string | null;
   secondary: string | null;
@@ -49,6 +51,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '标准均衡',
     skillDesc: '经典跳铲手感与基础霓虹光粒',
     cost: 0,
+    requiredStoryLevel: 0,
     primary: null,
     secondary: null,
     bodyFill: '#071c2b',
@@ -74,6 +77,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '磁力吸能',
     skillDesc: '吸附附近光粒（+32px 磁吸）',
     cost: 40,
+    requiredStoryLevel: 0,
     primary: '#38f9ff',
     secondary: '#93ffea',
     bodyFill: '#061a2c',
@@ -99,6 +103,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '疾风连击',
     skillDesc: '连击维持 3.4s · 光粒得分 ×1.1',
     cost: 150,
+    requiredStoryLevel: 2,
     primary: '#22f59e',
     secondary: '#a8ff60',
     bodyFill: '#06241b',
@@ -124,6 +129,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '狂热连击',
     skillDesc: '连击 3.8s · 擦边奖励翻倍 +60',
     cost: 320,
+    requiredStoryLevel: 4,
     primary: '#ff2e97',
     secondary: '#ffe066',
     bodyFill: '#240819',
@@ -149,6 +155,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '极寒护盾',
     skillDesc: '9 颗充盾 · 14s 护盾 · +28px 磁吸',
     cost: 550,
+    requiredStoryLevel: 6,
     primary: '#66d9ff',
     secondary: '#e0f7ff',
     bodyFill: '#091b2e',
@@ -174,6 +181,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '烈阳过载',
     skillDesc: '8 颗充盾 · 16s 护盾 · 光粒 ×1.15',
     cost: 900,
+    requiredStoryLevel: 8,
     primary: '#ffaa2b',
     secondary: '#ff4757',
     bodyFill: '#261206',
@@ -199,6 +207,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '幽灵全能',
     skillDesc: '开局 8s 盾 · 44px 磁吸 · 光粒 ×1.25',
     cost: 1400,
+    requiredStoryLevel: 10,
     primary: '#c88cff',
     secondary: '#7df9ff',
     bodyFill: 'rgba(26, 14, 46, 0.42)',
@@ -224,6 +233,7 @@ export const SKINS: readonly SkinDef[] = [
     skillTitle: '终极天启',
     skillDesc: '开局 12s 盾 · 58px 磁吸 · 7 颗充 18s 盾 · 光粒 ×1.5',
     cost: 2400,
+    requiredStoryLevel: 12,
     primary: '#ff66e5',
     secondary: '#ffe95c',
     bodyFill: '#1a0a2e',

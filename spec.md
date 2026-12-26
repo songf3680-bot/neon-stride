@@ -60,11 +60,12 @@
 | `LV.4` | CRIMSON APEX | `3000+` | `575 px/s` | `136 BPM` | `0.82` |
 
 - 仅在升档变色时按 `SPEED_LERP_RATE = 100 px/s²` 平滑过渡到下一档恒定速度。
-- **8 种地形模板 + 安全回退段**（`src/chunks.ts`）：
-  - `warmup_hurdles`、`slide_gate_run`、`rail_choice`、`abyss_hop`、`sky_bridge_over_abyss`、`double_tier_climb`、`drone_gauntlet`、`drop_dive_combo`，以及兜底安全段 `safe_fallback`。
+- **12 种地形模板 + 安全回退段**（`src/chunks.ts`）：
+  - 基础模板：`warmup_hurdles`、`slide_gate_run`、`rail_choice`、`abyss_hop`、`sky_bridge_over_abyss`、`double_tier_climb`、`drone_gauntlet`、`drop_dive_combo`。
+  - 扩展模板：`twin_saw_gate`（双圆锯）、`sawmill_rush`（圆锯 + 喷火口）、`tesla_torrent`（线圈 + 摆锤）、`reactor_bypass`（高架轨 + 喷火口 + 摆锤），以及兜底安全段 `safe_fallback`。
 - **可达性与性能红线**：
   - 运行时主线程使用零分配 O(N) 解析物理校验（`validateChunkReachability`）+ 跨段衔接校验（`validateChunkSeam`），单次生成 P95 目标 `< 3ms`（实测 `~0.01ms`）。
-  - 严禁在运行时主线程重新引入重型 BFS 寻路；完整无护盾物理路线搜索（`verifyNoShieldPhysicsRoute`、`validateChunkSequence`、`validateDynamicAcceleratingSequence`）在自动化测试中覆盖全部 4 档、8 模板、安全回退段、跨段衔接、逐帧动态升档加速以及 `30 / 60 / 90 / 120 FPS`。
+  - 严禁在运行时主线程重新引入重型 BFS 寻路；完整无护盾物理路线搜索（`verifyNoShieldPhysicsRoute`、`validateChunkSequence`、`validateDynamicAcceleratingSequence`）在自动化测试中覆盖全部 4 档、12 模板、安全回退段、跨段衔接、逐帧动态升档加速以及 `20 / 30 / 60 / 90 / 120 FPS`。
 
 ---
 
@@ -98,15 +99,16 @@
 
 | 文件 | 职责 |
 |---|---|
-| `src/types.ts` | 状态/实体类型、物理常量、4 档主题配置 |
-| `src/chunks.ts` | 8 模板 + 回退段生成、解析可达性校验、跨段衔接校验、测试物理验证 |
-| `src/game.ts` | 核心更新循环、玩家物理、碰撞与护盾、状态机 |
+| `src/types.ts` | 状态/实体类型、8 种障碍类型及高/低障碍分类、物理常量、4 档主题配置 |
+| `src/chunks.ts` | 12 模板 + 回退段生成、解析可达性校验、跨段衔接校验、测试物理验证 |
+| `src/events.ts` | 随机突发事件目录、定义查询与不连续重复抽取 |
+| `src/game.ts` | 核心更新循环、玩家物理、碰撞与护盾、突发事件状态机、状态机 |
 | `src/input.ts` | 键盘与单主指滑屏输入控制（含 `'user' \| 'system'` 释放区分） |
 | `src/audio.ts` | 16 小节自适应 Synthwave BGM 与交互音效引擎 |
 | `src/renderer.ts` | DPR 自适应 Canvas 2D 渲染与特效 |
 | `src/storage.ts` | `localStorage` 安全读写 |
 | `src/main.ts` / `src/style.css` / `index.html` | DOM 绑定、覆盖层、HUD 与响应式布局 |
-| `tests/core.test.ts` | Node 原生 `node --test` 自动化测试集（当前 13 项） |
+| `tests/*.test.ts` | Node 原生 `node --test` 自动化测试集（核心、关卡可达性、皮肤技能、陷阱与突发事件） |
 
 - **必过验证**：每次代码变更后均须真实执行 `npm test`（全部通过）与 `npm run build`（`tsc --noEmit && vite build` 0 报错）。
 - **分支与发布约定**：代码变更推送至开发分支 `feat/neon-stride-v1`（更新 PR #1），构建产物 `dist/` 发布至 `gh-pages`；未经明确许可不得合并 PR #1。
@@ -128,3 +130,43 @@
   - `apex`（2400 · 虹光天启）：**终极天启**（开局 `12s` 护盾、`58px` 磁吸、`7` 颗充盾/`18s` 护盾、连击 `4.2s`、擦边 `+90`、光粒 `×1.5`）；四层虹彩超新星波纹跳 + 星屑虹焰滑铲 + 动态虹翼。
 - **UI 闭环**：主界面「机甲库」卡片清晰展示每款皮肤的品阶、技能标题与效果说明，HUD 护盾条动态匹配当前皮肤的充能上限与持续时长；结算页显示下一款皮肤能量进度提示；右下角极淡 `songfeng` 水印。
 - **验收标准**：旧存档无损升级、默认皮肤零回归、8 款皮肤技能与跳跃/滑铲特效生效、`npm test` / `npm run test:ui` / `npm run verify` / `npm run build` 全通过，桌面与手机横竖屏商店面板不裁切、可点可滚。
+
+## 9. 更多陷阱与随机突发事件（v1.3）
+
+- **新增 4 种可读陷阱**（`src/types.ts` 的 `HazardKind`，渲染在 `src/renderer.ts` 的 `drawHazard`）：
+  - 地面需跳跃：`saw`（圆锯，螺旋锯齿）、`flame_vent`（喷火口，抖动火焰）。
+  - 悬空需滑铲：`tesla`（双线圈 + 双闪电弧，底部距地 `36px`）、`pendulum`（吊链摆球，底部距地 `36px`，`bobAmp = 3px`，最低点距地 `33px >= 32px`，任意相位站立必撞、滑铲必过）。`isOverheadHazard()` 统一判定全部 4 种悬空障碍。
+- **模板分档解锁与节奏**：`LV.1`（第 1–3 关）只沿用旧模板；`LV.2`（第 4 关起，与剧情“新增陷阱协议”播报一致）解锁 `twin_saw_gate`、`sawmill_rush`、`tesla_torrent`；`LV.3` 起再解锁带高架轨绕行的 `reactor_bypass`。四种新陷阱均在 `LV.2` 可遇到。旧 8 个模板与 `data/*.json` 保持逐字段不变。
+- **地形公平性与可读性**：
+  - 所有新模板保留至少 `0.9 × minRunwayForSpeed` 的进入跑道，并在最后一个动作后留出不少于 `minSeamClearance`（按下一档速度包络计算）的恢复/退出跑道。
+  - `reactor_bypass` 的高架轨只覆盖喷火口，不覆盖也不与摆锤重叠；离开轨道后必须留出至少 `minSeamClearance(nextTierSpeed, 'pendulum')` 的落地+反应跑道，再要求滑铲摆锤；轨道出口的下落引导光粒沿高架轨自然自由落体轨迹布置，自然落轨即可全部拾取。
+  - 特斯拉线圈与摆锤绘制从画面顶部垂下的吊索/馈线，明确“悬空需滑铲”的读法，命中箱尺寸和底部间隙不变（线圈 `36px`、摆锤 `36px`）。
+  - 每个新模板首个动作前保留可读跑道，障碍与高架平台命中箱不相交，地面动作可跳（高度不超过 `MAX_JUMP_HEIGHT`）、悬空动作可滑（最低间隙 `>= 32px`）、相邻障碍净距 `>= 140px`。运行时仍只用零分配解析校验 + 跨段衔接校验；离线物理验证覆盖 `20 / 30 / 60 / 120 FPS`、满生成池连续段与逐档动态加速。
+- **4 种随机突发事件**（`src/events.ts`，触发后不叠加，新事件替换旧事件）：
+
+| 事件 | 代码 | 时长 | 效果 |
+|---|---|---|---|
+| 光粒狂潮 | `ORB RUSH` | `7s` | 每颗光粒额外 `+1` 能量；光粒得分 `×2` |
+| 超频疾驰 | `OVERDRIVE` | `6s` | 里程得分 `×2`；不改变跑速/物理 |
+| 护盾涌流 | `AEGIS SURGE` | `7s` | 每颗光粒额外 `+1` 护盾充能 |
+| 连击狂热 | `COMBO FRENZY` | `6s` | 每颗光粒额外 `+1` 连击段数；连击倍率仍按原规则结算 |
+
+- **事件节奏与状态**：每局开局 `8s` 后开始首次随机抽取，随后仅在无激活事件时按 `10–15s` 倒计时自动触发；同一事件不会连续两次出现。事件激活期间显示带剩余秒数与进度条的边框横幅；`PAUSED` 冻结事件与横幅计时；重开、返回标题、死亡结算均清空事件状态。事件状态属于单局运行时数据，不写入存档，旧存档字段与加载规则保持不变。
+
+---
+
+## 10. 剧情关卡制、双结局与无尽承接（v1.4）
+
+- **故事主线（四幕 12 关，定义于 `src/campaign.ts`）**：
+  - **第一幕 · 沙盒唤醒（1–3 关）**：主角（`SUBJECT-01`）原本是技术记者，雨夜遭袭后意识被上传至电脑，借助便利店热豆浆、妹妹语音等现实记忆碎片察觉真相，肉身仍被锁在制作者（`ARCHITECT`）地下室 B2 维生舱。
+  - **第二幕 · 记忆碎片（4–6 关）**：结识另外两位受害者——被锁在音频线程演奏 BGM 的失踪乐手 `SUBJECT-00`、训练高难擦边算法的速通选手 `SUBJECT-02`，揭露制作者贩卖“活体拟人引擎”的商业阴谋，制作者则升级圆锯/喷火口/特斯拉/摆锤陷阱协议。
+  - **第三幕 · 击穿防火墙（7–9 关）**：三人联手打包意识缓存区，利用关卡协议词条与护盾撕裂防火墙，制作者失控破防。
+  - **终幕 · 逆向反杀与双结局（10–12 关）**：冲过最终 `ROOT CORE` 门夺取最高权限，玩家二选一决定结局（可随时重玩第 12 关切换）：
+    - **结局 A · 逆向惩罚（`revenge`）**：解锁维生舱并报警救人，将制作者反锁进无退出键的循环 → 无尽模式翻转为 **「惩罚循环（操控制作者）」**（红标 `ARCHITECT [受罚]` + 12 条求饶播报）。
+    - **结局 B · 系统净化（`redemption`）**：公开罪证报警、全员意识安全回传肉身苏醒 → 无尽模式翻转为 **「自由极速（开源赛道）」**（青标 `ROOT [已自由]` + `SUBJECT-00/02` 彩蛋播报）。
+- **关卡玩法词条与防剧透选关**：
+  - 每关附带 8 种协议词条之一（`standard` / `memory_magnet` / `fast_shield` / `event_storm` / `double_energy` / `graze_overclock` / `combo_hyper` / `root_override`），在不改变基础物理/碰撞箱前提下丰富体验；未解锁关卡在 `#screen-campaign` 中采用像素马赛克模糊 + 中央发光问号 `?` 遮罩防剧透。
+  - `GameState` 保持 `TITLE | PLAYING | PAUSED | GAME_OVER` 不变；`RunMode = 'story' | 'endless'`。剧情关到达 `levelGoalDistance` 冲过终点防火墙门即触发通关结算（`storyCleared: true`），强制 `syncHud(true)` 同步 `100%` 进度与首通能量。
+- **皮肤剧情进度解锁（`SkinDef.requiredStoryLevel`）**：
+  - `default` / `volt` 开局可换（`0`），`emerald`（通关第 2 关）、`crimson`（第 4 关）、`frost`（第 6 关）、`solar`（第 8 关）、`ghost`（第 10 关）、`apex`（第 12 关通关）。未达剧情进度时 `selectOrBuySkin` 返回 `{ ok: false, status: 'story_locked', skin }`。
+- **存档兼容**：`SaveData` 新增 `clearedStoryLevels: number[]`（默认 `[]`）、`campaignCompleted: boolean`（默认 `false`）与 `storyEnding: 'revenge' | 'redemption' | null`（默认 `null`，已通关旧存档兼容迁移为 `'revenge'`），旧存档无损迁移。

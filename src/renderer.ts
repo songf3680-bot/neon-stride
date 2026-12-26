@@ -1,6 +1,16 @@
 import type { NeonRunnerGame } from './game.ts';
+import { getSurpriseEventDef } from './events.ts';
 import { resolveSkinColors } from './skins.ts';
-import { PHYSICS, THEMES, WORLD, type EnergyOrb, type Hazard, type Platform, type ThemePalette } from './types.ts';
+import {
+  PHYSICS,
+  THEMES,
+  WORLD,
+  isOverheadHazard,
+  type EnergyOrb,
+  type Hazard,
+  type Platform,
+  type ThemePalette,
+} from './types.ts';
 
 function lerpHex(hexA: string, hexB: string, t: number): string {
   const a = parseInt(hexA.slice(1), 16);
@@ -128,11 +138,12 @@ export class NeonRenderer {
       this.drawOrb(ctx, o, theme, game.elapsedTime);
     }
 
-    // 6. Hazards
+    // 6. Hazards & Story Firewall Exit Gate
     for (const h of game.hazards) {
       if (h.x + h.w < -40 || h.x > viewW + 40) continue;
       this.drawHazard(ctx, h, theme, game.elapsedTime);
     }
+    this.drawGoalGate(ctx, game, theme, viewW);
 
     // 7. Afterimages & Runner (hide runner silhouette once shattered in GAME_OVER)
     this.drawAfterimages(ctx, game, theme);
@@ -158,6 +169,153 @@ export class NeonRenderer {
       ctx.globalAlpha = 1;
     }
 
+    // 10. Surprise-event frame, banner and remaining-time bar + Story / Punishment terminal comms
+    this.drawSurpriseEventOverlay(ctx, game, viewW, viewH);
+    this.drawStoryComm(ctx, game, theme, viewW);
+
+    ctx.restore();
+  }
+
+  private drawGoalGate(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    theme: ThemePalette,
+    viewW: number,
+  ): void {
+    const gateX = game.getGoalGateWorldX();
+    if (gateX === null || gateX < -80 || gateX > viewW + 80) return;
+
+    const gateH = 210;
+    const gateW = 28;
+    const topY = WORLD.GROUND_Y - gateH;
+    const pulse = 0.72 + Math.sin(game.elapsedTime * 10) * 0.22;
+
+    ctx.save();
+    // Translucent energy curtain
+    ctx.fillStyle = `${theme.primary}33`;
+    ctx.fillRect(gateX - gateW / 2, topY, gateW, gateH);
+
+    // Side pillars
+    ctx.fillStyle = theme.primary;
+    ctx.fillRect(gateX - gateW / 2, topY, 4, gateH);
+    ctx.fillRect(gateX + gateW / 2 - 4, topY, 4, gateH);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = pulse;
+    ctx.fillRect(gateX - 2, topY + 6, 4, gateH - 12);
+    ctx.globalAlpha = 1;
+
+    // Header badge
+    const label = game.currentStoryLevelId === 12 ? 'ROOT CORE' : 'FIREWALL EXIT';
+    ctx.font = `800 11px 'JetBrains Mono', ui-monospace, monospace`;
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = 'rgba(5, 10, 26, 0.9)';
+    ctx.strokeStyle = theme.primary;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(gateX - tw / 2, topY - 28, tw, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = theme.primary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, gateX, topY - 17);
+    ctx.restore();
+  }
+
+  private drawStoryComm(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    theme: ThemePalette,
+    viewW: number,
+  ): void {
+    const comm = game.activeStoryComm;
+    if (game.state !== 'PLAYING' || !comm || comm.timer <= 0) return;
+
+    const fade = Math.min(1, comm.timer / 0.45, (comm.maxTimer - comm.timer + 0.12) / 0.25);
+    const isPunishment = comm.speaker === 'PUNISHMENT' || comm.speaker === 'ARCHITECT';
+    const accent = isPunishment
+      ? '#ff3366'
+      : comm.speaker === 'SUBJECT-00'
+        ? '#d473ff'
+        : comm.speaker === 'SUBJECT-02'
+          ? '#22f59e'
+          : comm.speaker === 'SUBJECT-01' || comm.speaker === 'LIBERATED'
+            ? '#7df9ff'
+            : theme.primary;
+    const prefix = comm.speaker === 'PUNISHMENT' || comm.speaker === 'LIBERATED' ? '' : `${comm.speaker} // `;
+    const line = `${prefix}${comm.text}`;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+    ctx.font = `700 12px system-ui, -apple-system, 'PingFang SC', sans-serif`;
+    const maxW = Math.min(viewW - 32, 540);
+    const textW = Math.min(maxW - 28, ctx.measureText(line).width);
+    const boxW = Math.max(220, textW + 28);
+    const boxH = 30;
+    const bx = (viewW - boxW) / 2;
+    const by = Math.max(76, this.metrics.offsetY + 20);
+
+    ctx.fillStyle = 'rgba(5, 10, 26, 0.86)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#eef6ff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(line, viewW / 2, by + boxH / 2 + 0.5, boxW - 20);
+    ctx.restore();
+  }
+
+  private drawSurpriseEventOverlay(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    viewW: number,
+    viewH: number,
+  ): void {
+    if (game.state !== 'PLAYING' || !game.activeEvent || game.eventTimer <= 0) return;
+    const def = getSurpriseEventDef(game.activeEvent);
+    const progress = game.eventTotalDuration > 0 ? Math.max(0, Math.min(1, game.eventTimer / game.eventTotalDuration)) : 0;
+    const pulse = 0.78 + Math.sin(game.elapsedTime * 8) * 0.12;
+    const by = this.metrics.offsetY + WORLD.GROUND_Y - 164;
+    const bw = 292;
+    const bh = 48;
+    const bx = (viewW - bw) / 2;
+
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = def.color;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, viewW - 4, viewH - 4);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = 'rgba(5, 10, 26, 0.88)';
+    ctx.strokeStyle = def.color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = def.color;
+    ctx.font = `800 14px 'JetBrains Mono', ui-monospace, monospace`;
+    ctx.fillText(`${def.name} · ${def.code}`, bx + 14, by + 17);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${Math.ceil(game.eventTimer)}s`, bx + bw - 14, by + 17);
+
+    const barX = bx + 14;
+    const barY = by + bh - 13;
+    const barW = bw - 28;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(barX, barY, barW, 4);
+    ctx.fillStyle = def.color;
+    ctx.fillRect(barX, barY, barW * progress, 4);
     ctx.restore();
   }
 
@@ -482,6 +640,133 @@ export class NeonRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(h.x + 10, h.y + 7, h.w - 20, 2);
       ctx.fillRect(h.x + 10, h.y + h.h - 9, h.w - 20, 2);
+    } else if (h.kind === 'saw') {
+      // Ground-mounted circular saw with spinning teeth.
+      const cx = h.x + h.w / 2;
+      const cy = h.y + h.h / 2;
+      const r = h.h / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(time * 9 + h.id);
+      ctx.fillStyle = '#2a0714';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2;
+        const radius = i % 2 === 0 ? r : r * 0.72;
+        const px = Math.cos(angle) * radius;
+        const py = Math.sin(angle) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffbfd1';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (h.kind === 'flame_vent') {
+      // Floor vent with flickering plasma flame column.
+      const flicker = 0.85 + Math.sin(time * 16 + h.id) * 0.15;
+      ctx.fillStyle = '#210913';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2;
+      ctx.fillRect(h.x, h.y + h.h - 10, h.w, 10);
+      ctx.strokeRect(h.x, h.y + h.h - 10, h.w, 10);
+      ctx.fillStyle = `${theme.hazard}cc`;
+      ctx.beginPath();
+      ctx.moveTo(h.x + 5, h.y + h.h - 10);
+      ctx.quadraticCurveTo(h.x + h.w * 0.16, h.y + h.h * 0.36, h.x + h.w * 0.44, h.y + 2);
+      ctx.quadraticCurveTo(h.x + h.w * 0.62, h.y + h.h * 0.45 * flicker, h.x + h.w - 5, h.y + h.h - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff2b0';
+      ctx.beginPath();
+      ctx.moveTo(h.x + 11, h.y + h.h - 11);
+      ctx.quadraticCurveTo(h.x + h.w * 0.44, h.y + h.h * 0.34, h.x + h.w * 0.52, h.y + h.h * 0.28);
+      ctx.quadraticCurveTo(h.x + h.w * 0.64, h.y + h.h * 0.65, h.x + h.w - 11, h.y + h.h - 11);
+      ctx.closePath();
+      ctx.fill();
+    } else if (h.kind === 'tesla') {
+      // Overhead twin-coil arc gate: slide under the crackling beam.
+      const pulse = 0.65 + Math.sin(time * 22 + h.id) * 0.35;
+      // Suspended feed cables make the overhead slide lane readable at a glance.
+      ctx.save();
+      ctx.strokeStyle = theme.hazard;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(h.x + 5.5, h.y - 4000);
+      ctx.lineTo(h.x + 5.5, h.y + 4);
+      ctx.moveTo(h.x + h.w - 5.5, h.y - 4000);
+      ctx.lineTo(h.x + h.w - 5.5, h.y + 4);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#260b18';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2;
+      ctx.fillRect(h.x, h.y + 2, 11, h.h - 4);
+      ctx.strokeRect(h.x, h.y + 2, 11, h.h - 4);
+      ctx.fillRect(h.x + h.w - 11, h.y + 2, 11, h.h - 4);
+      ctx.strokeRect(h.x + h.w - 11, h.y + 2, 11, h.h - 4);
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2.4;
+      for (let strand = 0; strand < 2; strand++) {
+        ctx.beginPath();
+        const steps = 7;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const x = h.x + 11 + (h.w - 22) * t;
+          const jitter = i === 0 || i === steps ? 0 : Math.sin(time * 37 + h.id + i * 2.7 + strand * 1.8) * 6;
+          const y = h.y + h.h / 2 + (strand === 0 ? -4 : 4) + jitter;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(h.x + 5.5, h.y + h.h / 2, 2.6, 0, Math.PI * 2);
+      ctx.arc(h.x + h.w - 5.5, h.y + h.h / 2, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (h.kind === 'pendulum') {
+      // Ceiling-tethered spiked weight swinging above a slide lane.
+      const cx = h.x + h.w / 2;
+      const cy = h.y + h.h / 2;
+      // The tether reaches the top of the playfield instead of stopping in mid-air.
+      ctx.save();
+      ctx.strokeStyle = theme.hazard;
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(cx, h.y - 4000);
+      ctx.lineTo(cx, cy - h.h * 0.34);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#260b18';
+      ctx.strokeStyle = theme.hazard;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, h.w * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, h.y);
+      ctx.lineTo(cx, h.y + 5);
+      ctx.lineTo(cx + 7, h.y);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // Hovering geometric security drone
       const cx = h.x + h.w / 2;
@@ -731,6 +1016,17 @@ export class NeonRenderer {
       ctx.stroke();
     }
 
+    // Post-campaign endless loop role indicator above the runner
+    if (game.state === 'PLAYING' && (game.isPunishmentLoop() || game.isLiberatedLoop())) {
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.font = `800 9px 'JetBrains Mono', ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = game.isLiberatedLoop() ? '#7df9ff' : '#ff4d79';
+      ctx.fillText(game.isLiberatedLoop() ? 'ROOT [已自由]' : 'ARCHITECT [受罚]', 0, -h - 14);
+      ctx.restore();
+    }
+
     // Active timed Neon Shield aura around the runner (arc reflects remaining duration; blinks near expiry)
     if (game.shieldActive) {
       const maxDur = Math.max(1, game.getSkinPerks().shieldDuration);
@@ -785,7 +1081,7 @@ export class NeonRenderer {
     // Prioritize the nearest upcoming hazard within reaction range
     for (const h of game.hazards) {
       if (h.x + h.w < px + 10 || h.x > px + 360) continue;
-      label = h.kind === 'laser_low' || h.kind === 'drone' ? '↓ 滑铲' : '↑ 跳跃';
+      label = isOverheadHazard(h.kind) ? '↓ 滑铲' : '↑ 跳跃';
       hx = h.x + h.w / 2;
       hy = h.y - 22;
       break;

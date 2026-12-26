@@ -399,6 +399,7 @@ try {
     [
       '--headless=new',
       '--disable-gpu',
+      '--mute-audio',
       '--no-sandbox',
       '--no-first-run',
       '--no-default-browser-check',

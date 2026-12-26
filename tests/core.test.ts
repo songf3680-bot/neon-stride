@@ -909,7 +909,12 @@ test('meta loop(skin shop): migrates legacy save, enforces energy cost, unlocks/
   assert.equal(game.hasAffordableSkin(), true, '55 energy should afford volt (40)');
   assert.equal(game.getNextUnlockableSkin()?.id, 'volt');
 
-  // 2. Insufficient energy cannot unlock crimson (80)
+  // 2. Story-locked skin returns story_locked before required level is cleared; insufficient energy returns insufficient once story-unlocked
+  const lockedRes = game.selectOrBuySkin('crimson');
+  assert.equal(lockedRes.ok, false);
+  assert.equal(lockedRes.status, 'story_locked');
+
+  game.save = { ...game.save, clearedStoryLevels: [1, 2, 3, 4] };
   const failRes = game.selectOrBuySkin('crimson');
   assert.equal(failRes.ok, false);
   assert.equal(failRes.status, 'insufficient');

@@ -1,5 +1,24 @@
 import { SynthAudio } from './audio.ts';
+import {
+  CAMPAIGN_LEVELS,
+  getStoryLevelById,
+  isStoryLevelUnlocked,
+  LIBERATED_QUIPS,
+  PUNISHMENT_QUIPS,
+  type LevelMutatorKind,
+  type StoryLevelDef,
+} from './campaign.ts';
 import { ChunkGenerator } from './chunks.ts';
+import {
+  SURPRISE_EVENT_BANNER_TIME,
+  SURPRISE_EVENT_FIRST_DELAY,
+  SURPRISE_EVENT_MAX_INTERVAL,
+  SURPRISE_EVENT_MIN_INTERVAL,
+  getSurpriseEventDef,
+  pickSurpriseEventKind,
+  type SurpriseEventDef,
+  type SurpriseEventKind,
+} from './events.ts';
 import { getSkinById, isValidSkinId, resolveSkinColors, SKINS, type SkinDef, type SkinPerks } from './skins.ts';
 import { loadSaveData, persistSaveData } from './storage.ts';
 import {
@@ -16,9 +35,11 @@ import {
   type Particle,
   type Platform,
   type Rect,
+  type RunMode,
   type RunSummary,
   type SaveData,
   type SkinId,
+  type StoryEnding,
   type ThemePalette,
 } from './types.ts';
 
@@ -62,6 +83,11 @@ export interface HudSnapshot {
   comboMultiplier: number;
   difficultyTag: string;
   difficultyColor: string;
+  mode: RunMode;
+  storyLevelId: number | null;
+  storyProgress: number;
+  punishmentLoop: boolean;
+  liberatedLoop: boolean;
 }
 
 export interface GameHooks {
@@ -103,6 +129,11 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
 
 export class NeonRunnerGame {
   public state: GameState = 'TITLE';
+  public runMode: RunMode = 'endless';
+  public currentStoryLevelId: number | null = null;
+  public levelGoalDistance = 0;
+  public storyCleared = false;
+  public activeStoryComm: { speaker: string; text: string; timer: number; maxTimer: number } | null = null;
   public readonly audio: SynthAudio;
   public save: SaveData;
 
@@ -127,6 +158,13 @@ export class NeonRunnerGame {
   public comboCount = 0;
   public comboMultiplier = 1;
   public comboTimer = 0;
+
+  // Random surprise events: one active at a time, timers freeze while paused.
+  public activeEvent: SurpriseEventKind | null = null;
+  public eventTimer = 0;
+  public eventTotalDuration = 0;
+  public nextEventTimer = SURPRISE_EVENT_FIRST_DELAY;
+  public eventBannerTimer = 0;
 
   public get shieldActive(): boolean {
     return this.shieldTimer > 0;
@@ -157,6 +195,11 @@ export class NeonRunnerGame {
   private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
   private heldStateProvider: (() => { jumpHeld: boolean; downHeld: boolean }) | null = null;
   private jumpHeldAtPause = false;
+  private eventRng: () => number = Math.random;
+  private lastEventKind: SurpriseEventKind | null = null;
+  private triggeredMidCommIndexes = new Set<number>();
+  private punishmentQuipTimer = 12;
+  private lastPunishmentQuipIndex = -1;
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -169,6 +212,81 @@ export class NeonRunnerGame {
 
   public setHeldStateProvider(provider: () => { jumpHeld: boolean; downHeld: boolean }): void {
     this.heldStateProvider = provider;
+  }
+
+  public setEventRng(rng: () => number): void {
+    this.eventRng = rng;
+  }
+
+  private resetSurpriseEvents(): void {
+    const mutator = this.getActiveMutator();
+    const storm = mutator === 'event_storm' || mutator === 'root_override';
+    this.activeEvent = null;
+    this.eventTimer = 0;
+    this.eventTotalDuration = 0;
+    this.nextEventTimer = storm ? 4 : SURPRISE_EVENT_FIRST_DELAY;
+    this.eventBannerTimer = 0;
+    this.lastEventKind = null;
+  }
+
+  private rollEventInterval(): number {
+    const mutator = this.getActiveMutator();
+    if (mutator === 'event_storm' || mutator === 'root_override') {
+      return 5 + Math.floor(this.eventRng() * 3);
+    }
+    const span = SURPRISE_EVENT_MAX_INTERVAL - SURPRISE_EVENT_MIN_INTERVAL + 1;
+    const raw = this.eventRng();
+    const offset = Math.min(span - 1, Math.max(0, Math.floor(raw * span)));
+    return SURPRISE_EVENT_MIN_INTERVAL + offset;
+  }
+
+  /** Starts a surprise event immediately; omit kind to pick a random one that differs from the last. */
+  public triggerSurpriseEvent(kind?: SurpriseEventKind | null): SurpriseEventKind | null {
+    if (this.state !== 'PLAYING') return null;
+    const chosen = kind ?? pickSurpriseEventKind(this.eventRng, this.lastEventKind);
+    const def: SurpriseEventDef = getSurpriseEventDef(chosen);
+    this.activeEvent = chosen;
+    this.eventTimer = def.duration;
+    this.eventTotalDuration = def.duration;
+    this.eventBannerTimer = SURPRISE_EVENT_BANNER_TIME;
+    this.lastEventKind = chosen;
+    this.nextEventTimer = this.rollEventInterval();
+    this.audio.playMilestone();
+    const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
+    const py = this.player.y - WORLD.PLAYER_STAND_H - 30;
+    this.spawnRing(px, this.player.y - 26, def.color, 18, 0.34);
+    this.spawnFloatingText(px, py, `${def.code} · ${def.duration}s`, def.color, 1.12);
+    this.hooks.onMilestone(`${def.code} // ${def.name} · ${def.duration}s`, def.color);
+    return chosen;
+  }
+
+  private finishSurpriseEvent(announce = true): void {
+    const previous = this.activeEvent;
+    this.activeEvent = null;
+    this.eventTimer = 0;
+    this.eventTotalDuration = 0;
+    if (announce && previous) {
+      const def = getSurpriseEventDef(previous);
+      this.hooks.onMilestone(`EVENT CLEAR // ${def.code}`, '#7df9ff');
+    }
+  }
+
+  private updateSurpriseEvents(dt: number): void {
+    if (this.eventBannerTimer > 0) {
+      this.eventBannerTimer = Math.max(0, this.eventBannerTimer - dt);
+    }
+    if (this.activeEvent) {
+      this.eventTimer = Math.max(0, this.eventTimer - dt);
+      if (this.eventTimer === 0) {
+        this.finishSurpriseEvent();
+      }
+    }
+    if (!this.activeEvent) {
+      this.nextEventTimer = Math.max(0, this.nextEventTimer - dt);
+      if (this.nextEventTimer === 0) {
+        this.triggerSurpriseEvent();
+      }
+    }
   }
 
   private createInitialPlayer(): PlayerState {
@@ -214,25 +332,99 @@ export class NeonRunnerGame {
     return this.getEquippedSkin().perks;
   }
 
+  public getActiveMutator(): LevelMutatorKind {
+    return this.getCurrentStoryLevel()?.mutator ?? 'standard';
+  }
+
+  public getEffectivePerks(): SkinPerks {
+    const base = this.getSkinPerks();
+    const mutator = this.getActiveMutator();
+    if (mutator === 'standard') return base;
+    return {
+      orbMagnetRadius: base.orbMagnetRadius + (mutator === 'memory_magnet' ? 42 : 0),
+      comboWindow: mutator === 'combo_hyper' ? Math.max(base.comboWindow, 5) : base.comboWindow,
+      nearMissBonus: base.nearMissBonus + (mutator === 'graze_overclock' ? 80 : 0),
+      shieldChargeCost:
+        mutator === 'fast_shield' || mutator === 'root_override'
+          ? Math.min(base.shieldChargeCost, 6)
+          : base.shieldChargeCost,
+      shieldDuration: base.shieldDuration,
+      startShieldDuration:
+        mutator === 'root_override'
+          ? Math.max(base.startShieldDuration, 12)
+          : mutator === 'graze_overclock'
+            ? Math.max(base.startShieldDuration, 10)
+            : base.startShieldDuration,
+      orbScoreMultiplier: base.orbScoreMultiplier,
+    };
+  }
+
+  public isSkinStoryUnlocked(skin: SkinDef): boolean {
+    if (skin.requiredStoryLevel <= 0) return true;
+    return this.save.clearedStoryLevels.includes(skin.requiredStoryLevel);
+  }
+
+  public isPunishmentLoop(): boolean {
+    return this.runMode === 'endless' && this.save.campaignCompleted && this.save.storyEnding !== 'redemption';
+  }
+
+  public isLiberatedLoop(): boolean {
+    return this.runMode === 'endless' && this.save.campaignCompleted && this.save.storyEnding === 'redemption';
+  }
+
+  public chooseStoryEnding(ending: StoryEnding): void {
+    if (!this.save.campaignCompleted) return;
+    if (this.save.storyEnding === ending) return;
+    this.save = { ...this.save, storyEnding: ending };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
+    this.audio.unlock();
+    this.audio.playMilestone();
+  }
+
+  public getCurrentStoryLevel(): StoryLevelDef | null {
+    if (this.runMode !== 'story' || this.currentStoryLevelId === null) return null;
+    return getStoryLevelById(this.currentStoryLevelId) ?? null;
+  }
+
+  public getStoryProgress(): number {
+    if (this.runMode !== 'story' || this.levelGoalDistance <= 0) return 0;
+    return Math.max(0, Math.min(1, this.worldScroll / this.levelGoalDistance));
+  }
+
+  public getGoalGateWorldX(): number | null {
+    if (this.runMode !== 'story' || this.levelGoalDistance <= 0) return null;
+    return WORLD.PLAYER_X + (this.levelGoalDistance - this.worldScroll);
+  }
+
   public getNextUnlockableSkin(): SkinDef | null {
-    let next: SkinDef | null = null;
+    let nextUnlockedStory: SkinDef | null = null;
+    let nextAny: SkinDef | null = null;
     for (const skin of SKINS) {
       if (this.save.unlockedSkins.includes(skin.id)) continue;
-      if (!next || skin.cost < next.cost) {
-        next = skin;
+      if (!nextAny || skin.cost < nextAny.cost) {
+        nextAny = skin;
+      }
+      if (this.isSkinStoryUnlocked(skin) && (!nextUnlockedStory || skin.cost < nextUnlockedStory.cost)) {
+        nextUnlockedStory = skin;
       }
     }
-    return next;
+    return nextUnlockedStory ?? nextAny;
   }
 
   public hasAffordableSkin(): boolean {
-    const next = this.getNextUnlockableSkin();
-    return next !== null && this.save.totalEnergy >= next.cost;
+    for (const skin of SKINS) {
+      if (this.save.unlockedSkins.includes(skin.id)) continue;
+      if (this.isSkinStoryUnlocked(skin) && this.save.totalEnergy >= skin.cost) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public selectOrBuySkin(
     skinId: SkinId,
-  ): { ok: boolean; status: 'equipped' | 'unlocked' | 'insufficient' | 'invalid'; skin?: SkinDef } {
+  ): { ok: boolean; status: 'equipped' | 'unlocked' | 'insufficient' | 'story_locked' | 'invalid'; skin?: SkinDef } {
     if (!isValidSkinId(skinId)) {
       return { ok: false, status: 'invalid' };
     }
@@ -250,6 +442,10 @@ export class NeonRunnerGame {
       const colors = resolveSkinColors(skin, this.getCurrentTheme());
       this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, colors.primary, 10, 'square');
       return { ok: true, status: 'equipped', skin };
+    }
+
+    if (!this.isSkinStoryUnlocked(skin)) {
+      return { ok: false, status: 'story_locked', skin };
     }
 
     if (this.save.totalEnergy < skin.cost) {
@@ -317,6 +513,7 @@ export class NeonRunnerGame {
     this.comboCount = 0;
     this.comboMultiplier = 1;
     this.comboTimer = 0;
+    this.resetSurpriseEvents();
     this.hitstopTimer = 0;
     this.shakeTimer = 0;
     this.shakeIntensity = 0;
@@ -340,14 +537,61 @@ export class NeonRunnerGame {
   }
 
   public startRun(): void {
+    this.runMode = 'endless';
+    this.currentStoryLevelId = null;
+    this.levelGoalDistance = 0;
     this.audio.unlock();
     this.audio.playUiClick();
     this.resetRunState();
     this.state = 'PLAYING';
     this.audio.setSlideModulation(false);
     this.audio.startBgm(0, 'playing');
+    if (this.save.campaignCompleted) {
+      if (this.save.storyEnding === 'redemption') {
+        this.activeStoryComm = {
+          speaker: 'LIBERATED',
+          text: 'SUBJECT-00：开源自由赛道上线！全员安全归来，放开跑吧！',
+          timer: 4.0,
+          maxTimer: 4.0,
+        };
+      } else {
+        this.activeStoryComm = {
+          speaker: 'SYSTEM',
+          text: '惩罚循环已启动：受试者 = ARCHITECT · 无限循环无退出键',
+          timer: 4.0,
+          maxTimer: 4.0,
+        };
+      }
+    }
     this.hooks.onStateChange('PLAYING');
     this.syncHud(true);
+  }
+
+  public startStoryLevel(levelId: number): boolean {
+    const level = getStoryLevelById(levelId);
+    if (!level || !isStoryLevelUnlocked(level.id, this.save.clearedStoryLevels)) {
+      return false;
+    }
+    this.runMode = 'story';
+    this.currentStoryLevelId = level.id;
+    this.levelGoalDistance = level.targetDistance;
+    this.audio.unlock();
+    this.audio.playUiClick();
+    this.resetRunState(level.tierIndex);
+    this.state = 'PLAYING';
+    this.audio.setSlideModulation(false);
+    this.audio.startBgm(level.tierIndex, 'playing');
+    this.hooks.onStateChange('PLAYING');
+    this.syncHud(true);
+    return true;
+  }
+
+  public restartCurrentMode(): void {
+    if (this.runMode === 'story' && this.currentStoryLevelId !== null) {
+      this.startStoryLevel(this.currentStoryLevelId);
+      return;
+    }
+    this.startRun();
   }
 
   public goToTitle(): void {
@@ -413,17 +657,23 @@ export class NeonRunnerGame {
     }
   }
 
-  private resetRunState(): void {
+  private resetRunState(initialTierIndex = 0): void {
     this.chunks.reset();
     this.runTime = 0;
-    this.speed = PHYSICS.BASE_SPEED;
+    const clampedTier = Math.max(0, Math.min(THEMES.length - 1, initialTierIndex));
+    this.themeIndex = clampedTier;
+    this.prevThemeIndex = clampedTier;
+    this.themeBlend = 1;
+    this.speed = THEMES[clampedTier].speed;
     this.worldScroll = 0;
     this.distanceScore = 0;
     this.bonusScore = 0;
     this.runEnergy = 0;
-    this.themeIndex = 0;
-    this.prevThemeIndex = 0;
-    this.themeBlend = 1;
+    this.storyCleared = false;
+    this.activeStoryComm = null;
+    this.triggeredMidCommIndexes.clear();
+    this.punishmentQuipTimer = 11;
+    this.lastPunishmentQuipIndex = -1;
     this.nextApexMilestone = THEMES[THEMES.length - 1].minScore + PHYSICS.APEX_MILESTONE_STEP;
     this.tierFlashTimer = 0;
     this.nearMissCount = 0;
@@ -434,6 +684,7 @@ export class NeonRunnerGame {
     this.comboCount = 0;
     this.comboMultiplier = 1;
     this.comboTimer = 0;
+    this.resetSurpriseEvents();
 
     this.hitstopTimer = 0;
     this.shakeTimer = 0;
@@ -456,7 +707,7 @@ export class NeonRunnerGame {
     this.appendChunk(startChunk);
     this.ensureWorldGenerated();
 
-    const perks = this.getSkinPerks();
+    const perks = this.getEffectivePerks();
     if (perks.startShieldDuration > 0) {
       const skin = this.getEquippedSkin();
       const colors = resolveSkinColors(skin, this.getCurrentTheme());
@@ -465,7 +716,7 @@ export class NeonRunnerGame {
       this.spawnFloatingText(
         this.player.x + WORLD.PLAYER_STAND_W / 2,
         this.player.y - WORLD.PLAYER_STAND_H - 12,
-        `${skin.code} SHIELD ${perks.startShieldDuration}s`,
+        `SHIELD ${perks.startShieldDuration}s`,
         colors.secondary,
         1.1,
       );
@@ -500,8 +751,8 @@ export class NeonRunnerGame {
       return;
     }
     if (this.state === 'GAME_OVER') {
-      if (this.restartCooldown <= 0) {
-        this.startRun();
+      if (this.restartCooldown <= 0 && !this.storyCleared) {
+        this.restartCurrentMode();
       }
       return;
     }
@@ -573,7 +824,9 @@ export class NeonRunnerGame {
     if (this.state === 'TITLE') {
       this.startRun();
     } else if (this.state === 'GAME_OVER' && this.restartCooldown <= 0) {
-      this.startRun();
+      if (!this.storyCleared) {
+        this.restartCurrentMode();
+      }
     } else if (this.state === 'PAUSED') {
       this.togglePause();
     }
@@ -767,13 +1020,15 @@ export class NeonRunnerGame {
   private updatePlaying(dt: number): void {
     // 1. Constant speed per difficulty tier; smoothly glides only when crossing into a new color tier
     this.runTime += dt;
+    this.updateSurpriseEvents(dt);
     const targetSpeed = this.getCurrentTheme().speed;
     if (this.speed < targetSpeed) {
       this.speed = Math.min(targetSpeed, this.speed + PHYSICS.SPEED_LERP_RATE * dt);
     }
     const dx = this.speed * dt;
     this.worldScroll += dx;
-    this.distanceScore += dx * PHYSICS.DISTANCE_SCORE_RATE;
+    const distanceScoreMultiplier = this.activeEvent === 'overdrive' ? 2 : 1;
+    this.distanceScore += dx * PHYSICS.DISTANCE_SCORE_RATE * distanceScoreMultiplier;
 
     if (this.tierFlashTimer > 0) {
       this.tierFlashTimer = Math.max(0, this.tierFlashTimer - dt);
@@ -895,24 +1150,69 @@ export class NeonRunnerGame {
       this.checkNearMisses();
     }
 
-    // 10. Check difficulty tier transition (background color change = difficulty + speed step-up!)
-    const currentScore = this.getScore();
-    const targetTierIdx = getDifficultyIndexForScore(currentScore);
-    if (targetTierIdx > this.themeIndex) {
-      this.prevThemeIndex = this.themeIndex;
-      this.themeIndex = targetTierIdx;
-      this.themeBlend = 0;
-      this.tierFlashTimer = 0.55;
-      const tier = this.getCurrentTheme();
-      this.audio.setBgmTier(this.themeIndex);
-      this.audio.playMilestone();
-      this.hooks.onMilestone(`${tier.tag} // ${tier.name} · SPEED UP`, tier.primary);
-    } else if (this.themeIndex === THEMES.length - 1 && currentScore >= this.nextApexMilestone) {
-      this.nextApexMilestone += PHYSICS.APEX_MILESTONE_STEP;
-      this.tierFlashTimer = 0.35;
-      const tier = this.getCurrentTheme();
-      this.audio.playMilestone();
-      this.hooks.onMilestone(`${currentScore} PTS // APEX OVERLIMIT`, tier.secondary);
+    // 10. Story progress / mid-level comms / goal clearance, or endless tier transitions & punishment quips
+    if (this.activeStoryComm) {
+      this.activeStoryComm.timer = Math.max(0, this.activeStoryComm.timer - dt);
+      if (this.activeStoryComm.timer === 0) {
+        this.activeStoryComm = null;
+      }
+    }
+
+    if (this.runMode === 'story') {
+      const level = this.getCurrentStoryLevel();
+      if (level) {
+        const progress = this.getStoryProgress();
+        for (let i = 0; i < level.midComms.length; i++) {
+          if (!this.triggeredMidCommIndexes.has(i) && progress >= level.midComms[i].progress) {
+            this.triggeredMidCommIndexes.add(i);
+            const comm = level.midComms[i];
+            this.activeStoryComm = { speaker: comm.speaker, text: comm.text, timer: 4.2, maxTimer: 4.2 };
+          }
+        }
+        if (this.worldScroll >= this.levelGoalDistance) {
+          this.triggerStoryClear(level);
+          return;
+        }
+      }
+    } else {
+      if (this.save.campaignCompleted) {
+        this.punishmentQuipTimer -= dt;
+        if (this.punishmentQuipTimer <= 0) {
+          this.punishmentQuipTimer = 14;
+          const isLiberated = this.save.storyEnding === 'redemption';
+          const pool = isLiberated ? LIBERATED_QUIPS : PUNISHMENT_QUIPS;
+          let idx = Math.floor(Math.random() * pool.length);
+          if (idx === this.lastPunishmentQuipIndex) {
+            idx = (idx + 1) % pool.length;
+          }
+          this.lastPunishmentQuipIndex = idx;
+          this.activeStoryComm = {
+            speaker: isLiberated ? 'LIBERATED' : 'PUNISHMENT',
+            text: pool[idx],
+            timer: 4.4,
+            maxTimer: 4.4,
+          };
+        }
+      }
+
+      const currentScore = this.getScore();
+      const targetTierIdx = getDifficultyIndexForScore(currentScore);
+      if (targetTierIdx > this.themeIndex) {
+        this.prevThemeIndex = this.themeIndex;
+        this.themeIndex = targetTierIdx;
+        this.themeBlend = 0;
+        this.tierFlashTimer = 0.55;
+        const tier = this.getCurrentTheme();
+        this.audio.setBgmTier(this.themeIndex);
+        this.audio.playMilestone();
+        this.hooks.onMilestone(`${tier.tag} // ${tier.name} · SPEED UP`, tier.primary);
+      } else if (this.themeIndex === THEMES.length - 1 && currentScore >= this.nextApexMilestone) {
+        this.nextApexMilestone += PHYSICS.APEX_MILESTONE_STEP;
+        this.tierFlashTimer = 0.35;
+        const tier = this.getCurrentTheme();
+        this.audio.playMilestone();
+        this.hooks.onMilestone(`${currentScore} PTS // APEX OVERLIMIT`, tier.secondary);
+      }
     }
 
     // 11. Cull offscreen entities & generate upcoming chunks
@@ -1015,16 +1315,23 @@ export class NeonRunnerGame {
   }
 
   public collectOrbReward(x: number, y: number): void {
-    const perks = this.getSkinPerks();
-    this.runEnergy += 1;
-    this.comboCount += 1;
+    const perks = this.getEffectivePerks();
+    const mutator = this.getActiveMutator();
+    const event = this.activeEvent;
+    const mutatorExtraEnergy = mutator === 'double_energy' || mutator === 'root_override' ? 1 : 0;
+    const mutatorExtraCombo = mutator === 'combo_hyper' ? 1 : 0;
+    this.runEnergy += 1 + mutatorExtraEnergy + (event === 'orb_rush' ? 1 : 0);
+    this.comboCount += 1 + mutatorExtraCombo + (event === 'combo_frenzy' ? 1 : 0);
     this.comboTimer = perks.comboWindow;
     this.comboMultiplier = Math.min(
       PHYSICS.MAX_COMBO_MULTIPLIER,
       1 + Math.floor(this.comboCount / 4),
     );
 
-    const gained = Math.round(PHYSICS.ORB_SCORE_BONUS * this.comboMultiplier * perks.orbScoreMultiplier);
+    const eventScoreMultiplier = event === 'orb_rush' ? 2 : 1;
+    const gained = Math.round(
+      PHYSICS.ORB_SCORE_BONUS * this.comboMultiplier * perks.orbScoreMultiplier * eventScoreMultiplier,
+    );
     this.bonusScore += gained;
     this.audio.playOrb(this.comboCount - 1);
 
@@ -1039,9 +1346,9 @@ export class NeonRunnerGame {
     );
 
     // Charge Neon Shield (standard 10 orbs; faster on higher-tier skins)
-    this.shieldCharge += 1;
+    this.shieldCharge += 1 + (event === 'aegis_surge' ? 1 : 0);
     if (this.shieldCharge >= perks.shieldChargeCost) {
-      this.shieldCharge = 0;
+      this.shieldCharge -= perks.shieldChargeCost;
       this.audio.playReward();
       const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
       const py = this.player.y - WORLD.PLAYER_STAND_H - 12;
@@ -1065,7 +1372,7 @@ export class NeonRunnerGame {
     const pBox = this.getPlayerVisualRect();
     const pCx = pBox.x + pBox.w / 2;
     const pCy = pBox.y + pBox.h / 2;
-    const magnetRadius = this.getSkinPerks().orbMagnetRadius;
+    const magnetRadius = this.getEffectivePerks().orbMagnetRadius;
     const pickupBox: Rect = {
       x: pBox.x - 10,
       y: pBox.y - 10,
@@ -1112,7 +1419,7 @@ export class NeonRunnerGame {
       h: vis.h + m * 2,
     };
     const theme = this.getCurrentTheme();
-    const nearMissBonus = this.getSkinPerks().nearMissBonus;
+    const nearMissBonus = this.getEffectivePerks().nearMissBonus;
     for (const h of this.hazards) {
       if (h.graze === 'awarded') continue;
       if (h.x + h.w > vis.x) {
@@ -1168,8 +1475,79 @@ export class NeonRunnerGame {
     this.syncHud(true);
   }
 
+  private triggerStoryClear(level: StoryLevelDef): void {
+    this.state = 'GAME_OVER';
+    this.storyCleared = true;
+    this.worldScroll = Math.max(this.worldScroll, this.levelGoalDistance);
+    this.activeStoryComm = null;
+    this.resetSurpriseEvents();
+    this.audio.setBgmMode('menu');
+    this.hitstopTimer = 0;
+    this.shakeTimer = 0.18;
+    this.shakeIntensity = 5;
+    this.restartCooldown = PHYSICS.RESTART_COOLDOWN;
+    this.player.jumpHeld = false;
+    this.player.downHeld = false;
+
+    const pBox = this.getPlayerVisualRect();
+    const cx = pBox.x + pBox.w / 2;
+    const cy = pBox.y + pBox.h / 2;
+    const theme = this.getCurrentTheme();
+    this.spawnBurst(cx, cy, theme.primary, 20, 'shard');
+    this.spawnBurst(cx, cy, theme.orb, 16, 'square');
+    this.spawnRing(cx, cy, theme.primary, 16, 0.36);
+    this.spawnRing(cx, cy, theme.orb, 24, 0.44);
+    this.audio.playMilestone();
+
+    const firstClear = !this.save.clearedStoryLevels.includes(level.id);
+    const rewardEnergy = firstClear ? level.rewardEnergy : Math.max(8, Math.round(level.rewardEnergy * 0.25));
+    const clearedStoryLevels = firstClear
+      ? [...this.save.clearedStoryLevels, level.id].sort((a, b) => a - b)
+      : this.save.clearedStoryLevels;
+    const isFinalLevel = level.id === CAMPAIGN_LEVELS[CAMPAIGN_LEVELS.length - 1].id;
+    const campaignJustCompleted = isFinalLevel && !this.save.campaignCompleted;
+    const campaignCompleted = this.save.campaignCompleted || isFinalLevel;
+
+    const finalScore = this.getScore();
+    const isNewBest = finalScore > this.save.bestScore;
+    const nextBest = Math.max(this.save.bestScore, finalScore);
+    const totalRunEnergy = this.runEnergy + rewardEnergy;
+    const nextTotalEnergy = this.save.totalEnergy + totalRunEnergy;
+    this.runEnergy = totalRunEnergy;
+
+    this.save = {
+      ...this.save,
+      bestScore: nextBest,
+      totalEnergy: nextTotalEnergy,
+      clearedStoryLevels,
+      campaignCompleted,
+      storyEnding: this.save.storyEnding,
+    };
+    persistSaveData(this.save);
+    this.syncHud(true);
+    this.hooks.onSaveChange(this.save);
+
+    const summary: RunSummary = {
+      score: finalScore,
+      energy: totalRunEnergy,
+      bestScore: nextBest,
+      totalEnergy: nextTotalEnergy,
+      isNewBest,
+      mode: 'story',
+      storyLevelId: level.id,
+      storyCleared: true,
+      storyFirstClear: firstClear,
+      storyRewardEnergy: rewardEnergy,
+      campaignJustCompleted,
+    };
+    this.hooks.onStateChange('GAME_OVER', summary);
+  }
+
   private triggerGameOver(): void {
     this.state = 'GAME_OVER';
+    this.storyCleared = false;
+    this.activeStoryComm = null;
+    this.resetSurpriseEvents();
     this.audio.setBgmMode('menu');
     this.hitstopTimer = PHYSICS.HITSTOP_DURATION;
     this.shakeTimer = PHYSICS.SHAKE_DURATION;
@@ -1207,6 +1585,9 @@ export class NeonRunnerGame {
       bestScore: nextBest,
       totalEnergy: nextTotalEnergy,
       isNewBest,
+      mode: this.runMode,
+      storyLevelId: this.currentStoryLevelId ?? undefined,
+      storyCleared: false,
     };
     this.hooks.onStateChange('GAME_OVER', summary);
   }
@@ -1452,8 +1833,9 @@ export class NeonRunnerGame {
     const score = this.getScore();
     const shieldTenths = Math.ceil(this.shieldTimer * 10);
     const tier = this.getCurrentTheme();
-    const perks = this.getSkinPerks();
-    const key = `${score}|${this.runEnergy}|${this.shieldCharge}|${perks.shieldChargeCost}|${shieldTenths}|${this.comboMultiplier}|${tier.level}`;
+    const perks = this.getEffectivePerks();
+    const storyPct = Math.floor(this.getStoryProgress() * 100);
+    const key = `${score}|${this.runEnergy}|${this.shieldCharge}|${perks.shieldChargeCost}|${shieldTenths}|${this.comboMultiplier}|${tier.level}|${this.runMode}|${this.currentStoryLevelId ?? 0}|${storyPct}`;
     if (force || key !== this.lastHudKey) {
       this.lastHudKey = key;
       this.hooks.onHudUpdate({
@@ -1468,6 +1850,11 @@ export class NeonRunnerGame {
         comboMultiplier: this.comboMultiplier,
         difficultyTag: tier.tag,
         difficultyColor: tier.primary,
+        mode: this.runMode,
+        storyLevelId: this.currentStoryLevelId,
+        storyProgress: this.getStoryProgress(),
+        punishmentLoop: this.isPunishmentLoop(),
+        liberatedLoop: this.isLiberatedLoop(),
       });
     }
   }

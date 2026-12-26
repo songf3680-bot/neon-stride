@@ -255,7 +255,14 @@ test('default skin: every perk mirrors the original PHYSICS baseline', () => {
 
 test('skins: sequential purchase spends exact 5760, unlocks in order and activates each perk set', () => {
   const game = makeGame('default');
-  game.save = { ...game.save, totalEnergy: 5760, unlockedSkins: ['default'], equippedSkin: 'default' };
+  game.save = {
+    ...game.save,
+    totalEnergy: 5760,
+    unlockedSkins: ['default'],
+    equippedSkin: 'default',
+    clearedStoryLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    campaignCompleted: true,
+  };
 
   let spent = 0;
   for (let i = 1; i < EXPECTED_SKINS.length; i++) {
@@ -885,4 +892,77 @@ test('action FX: emitSkinTrail large dt emits at most 2, drops excess backlog an
   trail.emitSkinTrail(0.008, interval, 0.34);
   assert.equal(game.afterimages.length, 3, '保留的余数应继续参与下一帧发射');
   assert.equal(game.particles.length, 6);
+});
+
+test('campaign: story progression unlocks skins, clears level 12 to trigger dual endings & HUD sync', () => {
+  const summaries: Array<{ storyCleared?: boolean; campaignJustCompleted?: boolean; storyLevelId?: number }> = [];
+  const hudSnapshots: HudSnapshot[] = [];
+  const game = new NeonRunnerGame({
+    onStateChange: (_state, summary) => {
+      if (summary) summaries.push(summary);
+    },
+    onHudUpdate: (hud) => {
+      hudSnapshots.push(hud);
+    },
+    onMilestone: () => {},
+    onSaveChange: () => {},
+  });
+
+  game.save = {
+    ...game.save,
+    totalEnergy: 5000,
+    unlockedSkins: ['default'],
+    equippedSkin: 'default',
+    clearedStoryLevels: [],
+    campaignCompleted: false,
+    storyEnding: null,
+  };
+  assert.equal(game.selectOrBuySkin('emerald').status, 'story_locked');
+  assert.equal(game.startStoryLevel(2), false, '未通关第 1 关不能直接进第 2 关');
+
+  assert.equal(game.startStoryLevel(1), true);
+  assert.equal(game.runMode, 'story');
+  assert.equal(game.currentStoryLevelId, 1);
+  game.platforms = [{ id: 10, x: -4000, y: WORLD.GROUND_Y, w: 40000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  game.hazards = [];
+  game.worldScroll = game.levelGoalDistance - 5;
+  game.update(0.05);
+  assert.equal(game.state, 'GAME_OVER');
+  assert.equal(game.storyCleared, true);
+  assert.ok(game.save.clearedStoryLevels.includes(1));
+  const clearHud = hudSnapshots[hudSnapshots.length - 1];
+  assert.equal(clearHud?.storyProgress, 1, '通关瞬间 HUD 进度应立即同步为 100%');
+  assert.ok((clearHud?.energy ?? 0) >= 35, '通关瞬间 HUD 能量应包含首通奖励');
+  assert.equal(game.startStoryLevel(2), true);
+
+  game.platforms = [{ id: 10, x: -4000, y: WORLD.GROUND_Y, w: 40000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  game.hazards = [];
+  game.worldScroll = game.levelGoalDistance - 5;
+  game.update(0.05);
+  assert.equal(game.selectOrBuySkin('emerald').status, 'unlocked');
+
+  game.save = { ...game.save, clearedStoryLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], campaignCompleted: false, storyEnding: null };
+  assert.equal(game.selectOrBuySkin('apex').status, 'story_locked');
+  assert.equal(game.startStoryLevel(12), true);
+  game.platforms = [{ id: 10, x: -4000, y: WORLD.GROUND_Y, w: 40000, h: WORLD.GROUND_THICKNESS, oneWay: false, tier: 0 }];
+  game.hazards = [];
+  game.worldScroll = game.levelGoalDistance - 5;
+  game.update(0.05);
+  assert.equal(game.save.campaignCompleted, true);
+  assert.equal(summaries[summaries.length - 1]?.campaignJustCompleted, true);
+  assert.equal(game.selectOrBuySkin('apex').status, 'unlocked');
+
+  // Ending A: revenge -> Punishment Loop
+  game.chooseStoryEnding('revenge');
+  game.startRun();
+  assert.equal(game.isPunishmentLoop(), true);
+  assert.equal(game.isLiberatedLoop(), false);
+  assert.ok(game.activeStoryComm?.text.includes('惩罚循环'));
+
+  // Ending B: redemption -> Liberated Run
+  game.chooseStoryEnding('redemption');
+  game.startRun();
+  assert.equal(game.isPunishmentLoop(), false);
+  assert.equal(game.isLiberatedLoop(), true);
+  assert.ok(game.activeStoryComm?.text.includes('自由赛道'));
 });
