@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#070812" />
     <title>NEON STRIDE // 赛博霓虹跑酷</title>
-    <script type="module" crossorigin src="./assets/index-DF_HYxkZ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-sSdn5WGO.css">
+    <script type="module" crossorigin src="./assets/index-C_BDZ8VO.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D8o9zsKo.css">
   </head>
   <body>
     <div id="app">
@@ -129,6 +129,7 @@
 
           <div class="menu-actions">
             <button id="btn-campaign-continue" class="btn btn-primary" type="button">继续最新关卡</button>
+            <button id="btn-campaign-prologue" class="btn btn-secondary" type="button">重看序章</button>
             <button id="btn-campaign-back" class="btn btn-ghost" type="button">返回主界面</button>
           </div>
         </div>
@@ -221,6 +222,30 @@
             <button id="btn-gameover-menu" class="btn btn-ghost" type="button">返回主界面</button>
           </div>
           <p id="gameover-restart-hint" class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
+        </div>
+      </section>
+
+      <!-- Cinema Mode Cutscene Overlay -->
+      <section id="screen-cinema" class="cinema-overlay hidden" aria-label="剧情电影模式">
+        <div class="cinema-bar cinema-bar-top">
+          <div class="cinema-meta">
+            <span id="cinema-location" class="cinema-location">LOCATION</span>
+            <span id="cinema-progress" class="cinema-progress">1 / 6</span>
+          </div>
+          <button id="btn-cinema-skip" class="cinema-skip-btn" type="button">跳过演出 (ESC)</button>
+        </div>
+
+        <div class="cinema-stage-spacer" aria-hidden="true"></div>
+
+        <div class="cinema-bar cinema-bar-bottom">
+          <div class="cinema-dialogue-box">
+            <div class="cinema-speaker-row">
+              <span id="cinema-speaker" class="cinema-speaker">SUBJECT-01</span>
+              <span id="cinema-hint" class="cinema-hint">点击 / Space 继续 ▸</span>
+            </div>
+            <p id="cinema-text" class="cinema-text"></p>
+            <div id="cinema-choices" class="cinema-choices hidden"></div>
+          </div>
         </div>
       </section>
 
