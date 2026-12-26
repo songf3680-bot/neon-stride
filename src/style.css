@@ -665,8 +665,19 @@ kbd {
   color: var(--muted);
 }
 
-.skin-tag {
+.skin-skill {
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.22);
   font-size: 11px;
+  font-weight: 600;
+  color: #b7f7ff;
+  line-height: 1.35;
+}
+
+.skin-tag {
+  font-size: 10px;
   color: var(--muted);
   line-height: 1.35;
 }

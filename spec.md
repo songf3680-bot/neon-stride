@@ -113,9 +113,18 @@
 
 ---
 
-## 8. 局外循环：机甲皮肤与尾迹商店（v1.1）
+## 8. 局外循环：机甲皮肤、专属技能与动作特效（v1.2）
 
-- **数据与 Schema**：`SkinId = 'default' | 'volt' | 'crimson' | 'solar' | 'ghost'`（价格 `0 / 40 / 80 / 140 / 220` 能量，定义于 `src/skins.ts`）；`SaveData` 向后兼容新增 `unlockedSkins: SkinId[]` 与 `equippedSkin: SkinId`，旧存档自动补全为 `['default']` / `'default'`。
-- **核心接口**：`game.getEquippedSkin()`、`game.selectOrBuySkin(id)`（返回 `{ ok, status: 'equipped' | 'unlocked' | 'insufficient' | 'invalid' }`）、`game.getNextUnlockableSkin()`；纯视觉外观与尾迹粒子，**零物理/碰撞箱改动**。
-- **UI 闭环**：主界面新增「机甲库」入口（余额可解锁时显示提示点）与 `#screen-shop` 覆盖层，支持实时预览换装；结算页显示下一款皮肤能量进度提示；右下角极淡 `songfeng` 水印。
-- **验收标准**：旧存档无损升级、扣费/装备/防重复扣费/非法 ID 单测全通过，`npm test` 与 `npm run build` 0 报错，桌面与手机横竖屏商店面板不裁切、可点可滚。
+- **数据与 Schema**：8 款分级皮肤 `SkinId = 'default' | 'volt' | 'emerald' | 'crimson' | 'frost' | 'solar' | 'ghost' | 'apex'`，价格梯度 `0 / 40 / 150 / 320 / 550 / 900 / 1400 / 2400` 能量（总计 `5760` 能量，定义于 `src/skins.ts`）；`SaveData` 向后兼容保留 `unlockedSkins: SkinId[]` 与 `equippedSkin: SkinId`，旧存档自动补全为 `['default']` / `'default'`。
+- **核心接口**：`game.getEquippedSkin()`、`game.getSkinPerks()`、`game.selectOrBuySkin(id)`（返回 `{ ok, status: 'equipped' | 'unlocked' | 'insufficient' | 'invalid' }`）、`game.getNextUnlockableSkin()`；**零碰撞箱与基础跳跃/滑铲物理改动**，默认皮肤 `default` 保持 100% 原版数值。
+- **8 档阶梯技能与跳跃/滑铲特效（越贵越炫、越强）**：
+  - `default`（0 · 棱镜原型）：标准均衡；基础霓虹跳跃/滑铲光粒。
+  - `volt`（40 · 电弧突击）：**磁力吸能**（`+32px` 磁吸）；电弧环跳 + 锯齿电火花滑铲。
+  - `emerald`（150 · 翡翠疾风）：**疾风连击**（连击 `3.4s`、光粒得分 `×1.1`）；旋风环跳 + 翠绿风刃滑铲。
+  - `crimson`（320 · 绯红幻影）：**狂热连击**（连击 `3.8s`、擦边翻倍 `+60`）；洋红/金黄双环跳 + 双色光刃滑铲。
+  - `frost`（550 · 极寒零度）：**极寒护盾**（`9` 颗充盾、`14s` 护盾、`+28px` 磁吸）；冰晶双环跳 + 寒霜晶屑滑铲。
+  - `solar`（900 · 烈阳脉冲）：**烈阳过载**（`8` 颗充盾、`16s` 护盾、光粒得分 `×1.15`）；双层熔金日冕环跳 + 熔金尾浪滑铲。
+  - `ghost`（1400 · 幽灵协议）：**幽灵全能**（开局 `8s` 护盾、`44px` 磁吸、`9` 颗充盾/`15s` 护盾、连击 `3.4s`、擦边 `+45`、光粒 `×1.25`）；三层紫青相位环跳 + 全息光盾滑铲。
+  - `apex`（2400 · 虹光天启）：**终极天启**（开局 `12s` 护盾、`58px` 磁吸、`7` 颗充盾/`18s` 护盾、连击 `4.2s`、擦边 `+90`、光粒 `×1.5`）；四层虹彩超新星波纹跳 + 星屑虹焰滑铲 + 动态虹翼。
+- **UI 闭环**：主界面「机甲库」卡片清晰展示每款皮肤的品阶、技能标题与效果说明，HUD 护盾条动态匹配当前皮肤的充能上限与持续时长；结算页显示下一款皮肤能量进度提示；右下角极淡 `songfeng` 水印。
+- **验收标准**：旧存档无损升级、默认皮肤零回归、8 款皮肤技能与跳跃/滑铲特效生效、`npm test` / `npm run test:ui` / `npm run verify` / `npm run build` 全通过，桌面与手机横竖屏商店面板不裁切、可点可滚。

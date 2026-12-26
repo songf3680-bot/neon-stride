@@ -532,10 +532,16 @@ export class NeonRenderer {
       };
 
       ctx.save();
-      if (skin.trailStyle === 'dual') {
-        ctx.globalAlpha = Math.max(0, img.alpha * 0.32);
+      if (skin.trailStyle === 'dual' || skin.trailStyle === 'apex') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.34);
         ctx.fillStyle = colors.secondary;
         trace(-7, -3);
+        ctx.fill();
+      }
+      if (skin.trailStyle === 'apex') {
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.28);
+        ctx.fillStyle = colors.visor;
+        trace(-13, 2);
         ctx.fill();
       }
       if (skin.trailStyle === 'holo') {
@@ -599,18 +605,46 @@ export class NeonRenderer {
       ctx.shadowBlur = 0;
       ctx.fillStyle = colors.visor;
       ctx.fillRect(0, -h + 8, hw - 5, 4);
+
+      // Skin-specific dynamic slide accents (tier-scaled, zero shadowBlur overhead)
+      if (skin.tier >= 1) {
+        const flicker = Math.sin(game.elapsedTime * 36) * 3;
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = skin.tier >= 4 ? 2.4 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-hw - 2, -h * 0.55);
+        ctx.lineTo(-hw - 10 - skin.tier * 3, -h * 0.55 + flicker);
+        ctx.lineTo(-hw - 16 - skin.tier * 4, -h * 0.2);
+        ctx.stroke();
+      }
+      if (skin.tier >= 3) {
+        ctx.strokeStyle = colors.primary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-hw - 6, -2);
+        ctx.lineTo(hw + 4, -2);
+        ctx.stroke();
+      }
+      if (skin.tier >= 4) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = skin.id === 'apex' ? colors.visor : colors.secondary;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(-hw - 4, -h - 4, rect.w + 8, h + 6);
+        ctx.restore();
+      }
     } else {
       // Forward-leaning cyber prism runner
       const lean = p.grounded ? 4 : Math.max(-4, Math.min(7, p.vy * 0.008));
 
-      // Skin-specific rear silhouette accents (purely visual, does not alter hitbox)
-      if (skin.id === 'volt' || skin.id === 'crimson' || skin.id === 'ghost') {
+      // Skin-specific rear silhouette & airborne wing/thruster accents (purely visual, zero hitbox change)
+      if (skin.id === 'volt' || skin.id === 'emerald' || skin.id === 'crimson' || skin.id === 'frost' || skin.id === 'ghost') {
         ctx.save();
         ctx.strokeStyle = colors.secondary;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(-hw + 2 + lean * 0.5, -h + 10);
-        ctx.lineTo(-hw - 8, -h + (skin.id === 'volt' ? 3 : 16));
+        ctx.lineTo(-hw - 8, -h + (skin.id === 'volt' || skin.id === 'emerald' ? 3 : 16));
         ctx.lineTo(-hw + 1, -h + 24);
         ctx.stroke();
         ctx.restore();
@@ -623,6 +657,38 @@ export class NeonRenderer {
         ctx.lineTo(4 + lean, -h - 8);
         ctx.lineTo(10 + lean, -h - 1);
         ctx.stroke();
+        ctx.restore();
+      } else if (skin.id === 'apex') {
+        const wingFlare = !p.grounded ? 7 : Math.sin(game.elapsedTime * 10) * 2.5;
+        ctx.save();
+        ctx.strokeStyle = colors.secondary;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 2 + lean * 0.5, -h + 8);
+        ctx.lineTo(-hw - 14 - wingFlare, -h - 4 - wingFlare * 0.5);
+        ctx.lineTo(-hw - 6, -h + 22);
+        ctx.stroke();
+        ctx.strokeStyle = colors.visor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 2 + lean * 0.4, -h + 18);
+        ctx.lineTo(-hw - 12 - wingFlare * 0.7, -h + 28);
+        ctx.lineTo(-hw, -h + 34);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Airborne upward jump thruster flare for tier >= 3 skins
+      if (!p.grounded && p.vy < -60 && skin.tier >= 3) {
+        ctx.save();
+        ctx.fillStyle = colors.secondary;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(0, 12 + skin.tier * 2.5 + Math.sin(game.elapsedTime * 40) * 3);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
@@ -667,7 +733,8 @@ export class NeonRenderer {
 
     // Active timed Neon Shield aura around the runner (arc reflects remaining duration; blinks near expiry)
     if (game.shieldActive) {
-      const ratio = Math.max(0, Math.min(1, game.shieldTimer / PHYSICS.SHIELD_DURATION));
+      const maxDur = Math.max(1, game.getSkinPerks().shieldDuration);
+      const ratio = Math.max(0, Math.min(1, game.shieldTimer / maxDur));
       const isExpiring = game.shieldTimer <= PHYSICS.SHIELD_WARN_TIME;
       const blinkOn = !isExpiring || Math.floor(game.elapsedTime * 14) % 2 === 0;
       if (blinkOn) {

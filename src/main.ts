@@ -122,10 +122,14 @@ function renderShopGrid(save: SaveData): void {
 
     const code = document.createElement('span');
     code.className = 'skin-code';
-    code.textContent = skin.code;
+    code.textContent = `${skin.rarity} · ${skin.code}`;
 
     meta.append(name, code);
     head.append(swatch, meta);
+
+    const skill = document.createElement('div');
+    skill.className = 'skin-skill';
+    skill.textContent = `★ ${skin.skillTitle}：${skin.skillDesc}`;
 
     const tag = document.createElement('span');
     tag.className = 'skin-tag';
@@ -141,7 +145,7 @@ function renderShopGrid(save: SaveData): void {
       status.textContent = `⚡ ${skin.cost} 解锁`;
     }
 
-    card.append(head, tag, status);
+    card.append(head, skill, tag, status);
     card.addEventListener('click', () => handleSkinSelect(skin.id));
     shopGrid.append(card);
 
@@ -314,8 +318,10 @@ const game = new NeonRunnerGame({
     energy,
     bestScore,
     shieldCharge,
+    shieldChargeCost,
     shieldActive,
     shieldTimer,
+    shieldDuration,
     comboMultiplier,
     difficultyTag,
     difficultyColor,
@@ -331,13 +337,13 @@ const game = new NeonRunnerGame({
     hudShieldBox.classList.toggle('expiring', isExpiring);
 
     if (shieldActive) {
-      const timePct = Math.max(0, Math.min(100, (shieldTimer / PHYSICS.SHIELD_DURATION) * 100));
+      const timePct = Math.max(0, Math.min(100, (shieldTimer / Math.max(1, shieldDuration)) * 100));
       hudShieldFill.style.width = `${timePct}%`;
       hudShieldLabel.textContent = `SHIELD ${shieldTimer.toFixed(1)}s`;
     } else {
-      const chargePct = Math.min(100, (shieldCharge / PHYSICS.SHIELD_CHARGE_COST) * 100);
+      const chargePct = Math.min(100, (shieldCharge / Math.max(1, shieldChargeCost)) * 100);
       hudShieldFill.style.width = `${chargePct}%`;
-      hudShieldLabel.textContent = `SHIELD ${shieldCharge}/${PHYSICS.SHIELD_CHARGE_COST}`;
+      hudShieldLabel.textContent = `SHIELD ${shieldCharge}/${shieldChargeCost}`;
     }
 
     hudCombo.classList.toggle('hidden', comboMultiplier <= 1);

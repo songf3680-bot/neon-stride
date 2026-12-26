@@ -1,6 +1,6 @@
 export type GameState = 'TITLE' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
-export type SkinId = 'default' | 'volt' | 'crimson' | 'solar' | 'ghost';
+export type SkinId = 'default' | 'volt' | 'emerald' | 'crimson' | 'frost' | 'solar' | 'ghost' | 'apex';
 
 export type InputSource = 'keyboard' | 'touch';
 
