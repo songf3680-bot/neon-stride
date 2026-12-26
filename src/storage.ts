@@ -1,6 +1,6 @@
 import { CAMPAIGN_LEVELS } from './campaign.ts';
 import { isValidSkinId } from './skins.ts';
-import type { SaveData, SkinId, StoryEnding } from './types.ts';
+import type { AlignmentAxis, SaveData, SkinId, StoryBuffKind, StoryEnding } from './types.ts';
 
 const STORAGE_KEY = 'neon_stride_save_v1';
 const MAX_STORY_LEVEL = CAMPAIGN_LEVELS.length;
@@ -15,6 +15,9 @@ const DEFAULT_SAVE: SaveData = {
   clearedStoryLevels: [],
   campaignCompleted: false,
   storyEnding: null,
+  seenPrologue: false,
+  storyChoices: {},
+  pendingStoryBuff: null,
 };
 
 function sanitizeUnlockedSkins(raw: unknown): SkinId[] {
@@ -41,10 +44,22 @@ function sanitizeClearedStoryLevels(raw: unknown): number[] {
   return Array.from(result).sort((a, b) => a - b);
 }
 
+function sanitizeStoryChoices(raw: unknown): Record<string, AlignmentAxis> {
+  const result: Record<string, AlignmentAxis> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if ((v === 'humanity' || v === 'vengeance') && k.length > 0 && k.length <= 64) {
+        result[k] = v;
+      }
+    }
+  }
+  return result;
+}
+
 export function loadSaveData(): SaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, unlockedSkins: ['default'], clearedStoryLevels: [] };
+    if (!raw) return { ...DEFAULT_SAVE, unlockedSkins: ['default'], clearedStoryLevels: [], storyChoices: {} };
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     const unlockedSkins = sanitizeUnlockedSkins(parsed.unlockedSkins);
     const equippedSkin =
@@ -64,6 +79,14 @@ export function loadSaveData(): SaveData {
         : campaignCompleted
           ? 'revenge'
           : null;
+    const seenPrologue = typeof parsed.seenPrologue === 'boolean' ? parsed.seenPrologue : clearedStoryLevels.length > 0;
+    const storyChoices = sanitizeStoryChoices(parsed.storyChoices);
+    const pendingStoryBuff: StoryBuffKind | null =
+      parsed.pendingStoryBuff === 'start_shield' ||
+      parsed.pendingStoryBuff === 'magnet_boost' ||
+      parsed.pendingStoryBuff === 'charge_boost'
+        ? parsed.pendingStoryBuff
+        : null;
 
     return {
       bestScore,
@@ -77,9 +100,12 @@ export function loadSaveData(): SaveData {
       clearedStoryLevels,
       campaignCompleted,
       storyEnding,
+      seenPrologue,
+      storyChoices,
+      pendingStoryBuff,
     };
   } catch {
-    return { ...DEFAULT_SAVE, unlockedSkins: ['default'], clearedStoryLevels: [] };
+    return { ...DEFAULT_SAVE, unlockedSkins: ['default'], clearedStoryLevels: [], storyChoices: {} };
   }
 }
 

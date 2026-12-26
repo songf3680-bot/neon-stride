@@ -1,3 +1,5 @@
+import type { CutscenePlayer } from './cutscene.ts';
+import { renderCutsceneStage } from './cutsceneRenderer.ts';
 import type { NeonRunnerGame } from './game.ts';
 import { getSurpriseEventDef } from './events.ts';
 import { resolveSkinColors } from './skins.ts';
@@ -97,9 +99,18 @@ export class NeonRenderer {
     this.canvas.style.height = `${cssH}px`;
   }
 
-  public render(game: NeonRunnerGame): void {
+  public render(game: NeonRunnerGame, cutscene?: CutscenePlayer | null): void {
     const ctx = this.ctx;
     const { dpr, scale, viewW, viewH, offsetY } = this.metrics;
+
+    if (cutscene && cutscene.isActive()) {
+      ctx.save();
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+      renderCutsceneStage(ctx, viewW, viewH, cutscene, game.elapsedTime);
+      ctx.restore();
+      return;
+    }
+
     const theme = getBlendedTheme(game);
     const beat = game.audio.getBeatPulse();
 
@@ -145,10 +156,12 @@ export class NeonRenderer {
     }
     this.drawGoalGate(ctx, game, theme, viewW);
 
-    // 7. Afterimages & Runner (hide runner silhouette once shattered in GAME_OVER)
+    // 7. Afterimages & Runner (or physics ragdoll tumbling on GAME_OVER impact)
     this.drawAfterimages(ctx, game, theme);
     if (game.state !== 'GAME_OVER') {
       this.drawPlayer(ctx, game, theme);
+    } else if (game.ragdoll) {
+      this.drawRagdoll(ctx, game, theme);
     }
 
     // 8. Particles, tutorial hints & floating reward text
@@ -172,6 +185,70 @@ export class NeonRenderer {
     // 10. Surprise-event frame, banner and remaining-time bar + Story / Punishment terminal comms
     this.drawSurpriseEventOverlay(ctx, game, viewW, viewH);
     this.drawStoryComm(ctx, game, theme, viewW);
+
+    ctx.restore();
+  }
+
+  private drawRagdoll(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
+    const rag = game.ragdoll;
+    if (!rag || rag.age >= rag.maxAge) return;
+
+    const skin = game.getEquippedSkin();
+    const colors = resolveSkinColors(skin, theme);
+    const fade = rag.age > rag.maxAge - 0.6 ? Math.max(0, (rag.maxAge - rag.age) / 0.6) : 1;
+    const [head, neck, hip, handL, handR, footL, footR] = rag.nodes;
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Limbs (arms & legs)
+    ctx.strokeStyle = colors.secondary;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(neck.x, neck.y);
+    ctx.lineTo(handL.x, handL.y);
+    ctx.moveTo(neck.x, neck.y);
+    ctx.lineTo(handR.x, handR.y);
+    ctx.moveTo(hip.x, hip.y);
+    ctx.lineTo(footL.x, footL.y);
+    ctx.moveTo(hip.x, hip.y);
+    ctx.lineTo(footR.x, footR.y);
+    ctx.stroke();
+
+    // Glowing torso core
+    ctx.strokeStyle = colors.primary;
+    ctx.shadowColor = colors.primary;
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(neck.x, neck.y);
+    ctx.lineTo(hip.x, hip.y);
+    ctx.stroke();
+
+    // Joint dots for articulated puppet clarity
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    for (const j of [neck, hip, handL, handR, footL, footR]) {
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Head with visor
+    const headAngle = Math.atan2(neck.y - head.y, neck.x - head.x) - Math.PI / 2;
+    ctx.translate(head.x, head.y);
+    ctx.rotate(headAngle);
+    ctx.fillStyle = colors.bodyFill;
+    ctx.strokeStyle = colors.primary;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colors.visor;
+    ctx.fillRect(1, -2.5, 6, 4);
 
     ctx.restore();
   }
@@ -247,13 +324,13 @@ export class NeonRenderer {
 
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, fade));
-    ctx.font = `700 12px system-ui, -apple-system, 'PingFang SC', sans-serif`;
-    const maxW = Math.min(viewW - 32, 540);
-    const textW = Math.min(maxW - 28, ctx.measureText(line).width);
-    const boxW = Math.max(220, textW + 28);
-    const boxH = 30;
+    ctx.font = `700 14px system-ui, -apple-system, 'PingFang SC', sans-serif`;
+    const maxW = Math.min(viewW - 28, 620);
+    const textW = Math.min(maxW - 32, ctx.measureText(line).width);
+    const boxW = Math.max(240, textW + 32);
+    const boxH = 34;
     const bx = (viewW - boxW) / 2;
-    const by = Math.max(76, this.metrics.offsetY + 20);
+    const by = Math.max(76, this.metrics.offsetY + 18);
 
     ctx.fillStyle = 'rgba(5, 10, 26, 0.86)';
     ctx.strokeStyle = accent;

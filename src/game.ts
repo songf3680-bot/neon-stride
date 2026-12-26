@@ -9,6 +9,8 @@ import {
   type StoryLevelDef,
 } from './campaign.ts';
 import { ChunkGenerator } from './chunks.ts';
+import { STORY_BUFF_META } from './cutscene.ts';
+import { createRagdollFromPlayer, updateRagdoll, type RagdollBody } from './ragdoll.ts';
 import {
   SURPRISE_EVENT_BANNER_TIME,
   SURPRISE_EVENT_FIRST_DELAY,
@@ -26,6 +28,7 @@ import {
   THEMES,
   WORLD,
   type Afterimage,
+  type AlignmentAxis,
   type EnergyOrb,
   type FloatingText,
   type GameState,
@@ -39,6 +42,7 @@ import {
   type RunSummary,
   type SaveData,
   type SkinId,
+  type StoryBuffKind,
   type StoryEnding,
   type ThemePalette,
 } from './types.ts';
@@ -132,6 +136,7 @@ export class NeonRunnerGame {
   public runMode: RunMode = 'endless';
   public currentStoryLevelId: number | null = null;
   public levelGoalDistance = 0;
+  public activeStoryBuff: StoryBuffKind | null = null;
   public storyCleared = false;
   public activeStoryComm: { speaker: string; text: string; timer: number; maxTimer: number } | null = null;
   public readonly audio: SynthAudio;
@@ -182,6 +187,7 @@ export class NeonRunnerGame {
   public particles: Particle[] = [];
   public afterimages: Afterimage[] = [];
   public floatingTexts: FloatingText[] = [];
+  public ragdoll: RagdollBody | null = null;
 
   private static readonly MAX_PARTICLES = 200;
   private static readonly MAX_TRAIL_EMITS_PER_FRAME = 2;
@@ -339,24 +345,58 @@ export class NeonRunnerGame {
   public getEffectivePerks(): SkinPerks {
     const base = this.getSkinPerks();
     const mutator = this.getActiveMutator();
-    if (mutator === 'standard') return base;
+    const buff = this.runMode === 'story' ? this.activeStoryBuff : null;
+    if (mutator === 'standard' && !buff) return base;
+
+    let orbMagnetRadius = base.orbMagnetRadius + (mutator === 'memory_magnet' ? 42 : 0);
+    const comboWindow = mutator === 'combo_hyper' ? Math.max(base.comboWindow, 5) : base.comboWindow;
+    const nearMissBonus = base.nearMissBonus + (mutator === 'graze_overclock' ? 80 : 0);
+    let shieldChargeCost =
+      mutator === 'fast_shield' || mutator === 'root_override'
+        ? Math.min(base.shieldChargeCost, 6)
+        : base.shieldChargeCost;
+    let startShieldDuration =
+      mutator === 'root_override'
+        ? Math.max(base.startShieldDuration, 12)
+        : mutator === 'graze_overclock'
+          ? Math.max(base.startShieldDuration, 10)
+          : base.startShieldDuration;
+
+    if (buff === 'start_shield') {
+      startShieldDuration = Math.max(startShieldDuration, 8);
+    } else if (buff === 'magnet_boost') {
+      orbMagnetRadius += 36;
+    } else if (buff === 'charge_boost') {
+      shieldChargeCost = Math.max(4, shieldChargeCost - 2);
+    }
+
     return {
-      orbMagnetRadius: base.orbMagnetRadius + (mutator === 'memory_magnet' ? 42 : 0),
-      comboWindow: mutator === 'combo_hyper' ? Math.max(base.comboWindow, 5) : base.comboWindow,
-      nearMissBonus: base.nearMissBonus + (mutator === 'graze_overclock' ? 80 : 0),
-      shieldChargeCost:
-        mutator === 'fast_shield' || mutator === 'root_override'
-          ? Math.min(base.shieldChargeCost, 6)
-          : base.shieldChargeCost,
+      orbMagnetRadius,
+      comboWindow,
+      nearMissBonus,
+      shieldChargeCost,
       shieldDuration: base.shieldDuration,
-      startShieldDuration:
-        mutator === 'root_override'
-          ? Math.max(base.startShieldDuration, 12)
-          : mutator === 'graze_overclock'
-            ? Math.max(base.startShieldDuration, 10)
-            : base.startShieldDuration,
+      startShieldDuration,
       orbScoreMultiplier: base.orbScoreMultiplier,
     };
+  }
+
+  public markPrologueSeen(): void {
+    if (this.save.seenPrologue) return;
+    this.save = { ...this.save, seenPrologue: true };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
+  }
+
+  public recordStoryChoice(choiceId: string, alignment: AlignmentAxis, buff?: StoryBuffKind): void {
+    const nextChoices = { ...this.save.storyChoices, [choiceId]: alignment };
+    this.save = {
+      ...this.save,
+      storyChoices: nextChoices,
+      pendingStoryBuff: buff ?? this.save.pendingStoryBuff,
+    };
+    persistSaveData(this.save);
+    this.hooks.onSaveChange(this.save);
   }
 
   public isSkinStoryUnlocked(skin: SkinDef): boolean {
@@ -495,6 +535,7 @@ export class NeonRunnerGame {
     this.particles = [];
     this.afterimages = [];
     this.floatingTexts = [];
+    this.ragdoll = null;
     this.runTime = 0;
     this.worldScroll = 0;
     this.distanceScore = 0;
@@ -540,6 +581,7 @@ export class NeonRunnerGame {
     this.runMode = 'endless';
     this.currentStoryLevelId = null;
     this.levelGoalDistance = 0;
+    this.activeStoryBuff = null;
     this.audio.unlock();
     this.audio.playUiClick();
     this.resetRunState();
@@ -575,6 +617,13 @@ export class NeonRunnerGame {
     this.runMode = 'story';
     this.currentStoryLevelId = level.id;
     this.levelGoalDistance = level.targetDistance;
+    const consumedBuff = this.save.pendingStoryBuff;
+    this.activeStoryBuff = consumedBuff;
+    if (consumedBuff) {
+      this.save = { ...this.save, pendingStoryBuff: null };
+      persistSaveData(this.save);
+      this.hooks.onSaveChange(this.save);
+    }
     this.audio.unlock();
     this.audio.playUiClick();
     this.resetRunState(level.tierIndex);
@@ -582,6 +631,10 @@ export class NeonRunnerGame {
     this.audio.setSlideModulation(false);
     this.audio.startBgm(level.tierIndex, 'playing');
     this.hooks.onStateChange('PLAYING');
+    if (consumedBuff) {
+      const meta = STORY_BUFF_META[consumedBuff];
+      this.hooks.onMilestone(`剧情增益 // ${meta.label}`, meta.color);
+    }
     this.syncHud(true);
     return true;
   }
@@ -702,6 +755,7 @@ export class NeonRunnerGame {
     this.particles = [];
     this.afterimages = [];
     this.floatingTexts = [];
+    this.ragdoll = null;
 
     const startChunk = this.chunks.createStartChunk();
     this.appendChunk(startChunk);
@@ -899,6 +953,9 @@ export class NeonRunnerGame {
       this.updateParticles(dt);
       this.updateAfterimages(dt);
       this.updateFloatingTexts(dt);
+      if (this.ragdoll) {
+        updateRagdoll(this.ragdoll, dt, this.platforms);
+      }
       return;
     }
 
@@ -1143,7 +1200,7 @@ export class NeonRunnerGame {
       if (this.shieldActive) {
         this.consumeShieldOnHit(hitHazard);
       } else {
-        this.triggerGameOver();
+        this.triggerGameOver(hitHazard);
         return;
       }
     } else {
@@ -1543,7 +1600,7 @@ export class NeonRunnerGame {
     this.hooks.onStateChange('GAME_OVER', summary);
   }
 
-  private triggerGameOver(): void {
+  private triggerGameOver(hitHazard?: Hazard | null): void {
     this.state = 'GAME_OVER';
     this.storyCleared = false;
     this.activeStoryComm = null;
@@ -1557,6 +1614,7 @@ export class NeonRunnerGame {
     this.player.downHeld = false;
 
     const pBox = this.getPlayerVisualRect();
+    this.ragdoll = createRagdollFromPlayer(pBox, this.player.sliding, this.speed, hitHazard);
     const cx = pBox.x + pBox.w / 2;
     const cy = Math.min(WORLD.ABYSS_DEATH_Y - 24, pBox.y + pBox.h / 2);
     const theme = this.getCurrentTheme();

@@ -601,6 +601,9 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
     clearedStoryLevels: [],
     campaignCompleted: false,
     storyEnding: null,
+    seenPrologue: false,
+    storyChoices: {},
+    pendingStoryBuff: null,
   };
   store.setItem('neon_stride_save_v1', JSON.stringify(skinnedLegacy));
   const loadedSkinned = loadSaveData();
@@ -620,6 +623,9 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
   assert.deepEqual(preSkinLegacy.clearedStoryLevels, []);
   assert.equal(preSkinLegacy.campaignCompleted, false);
   assert.equal(preSkinLegacy.storyEnding, null);
+  assert.equal(preSkinLegacy.seenPrologue, false);
+  assert.deepEqual(preSkinLegacy.storyChoices, {});
+  assert.equal(preSkinLegacy.pendingStoryBuff, null);
 
   store.setItem('neon_stride_save_v1', '{not valid json');
   assert.deepEqual(loadSaveData(), {
@@ -632,6 +638,9 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
     clearedStoryLevels: [],
     campaignCompleted: false,
     storyEnding: null,
+    seenPrologue: false,
+    storyChoices: {},
+    pendingStoryBuff: null,
   });
   store.clear();
 });

@@ -8,6 +8,13 @@ import {
   STORY_ENDINGS,
   type StoryLine,
 } from './campaign.ts';
+import {
+  CutscenePlayer,
+  getLevelClearCutscene,
+  getPrologueCutscene,
+  STORY_BUFF_META,
+  type CutsceneDef,
+} from './cutscene.ts';
 import { NeonRunnerGame } from './game.ts';
 import { InputController } from './input.ts';
 import { NeonRenderer } from './renderer.ts';
@@ -58,6 +65,7 @@ const btnTitleMute = byId<HTMLButtonElement>('btn-title-mute');
 const campaignProgress = byId<HTMLElement>('campaign-progress');
 const campaignGrid = byId<HTMLDivElement>('campaign-grid');
 const btnCampaignContinue = byId<HTMLButtonElement>('btn-campaign-continue');
+const btnCampaignPrologue = byId<HTMLButtonElement>('btn-campaign-prologue');
 const btnCampaignBack = byId<HTMLButtonElement>('btn-campaign-back');
 
 const briefAct = byId<HTMLElement>('brief-act');
@@ -94,11 +102,159 @@ const btnRestart = byId<HTMLButtonElement>('btn-restart');
 const btnGameOverMenu = byId<HTMLButtonElement>('btn-gameover-menu');
 const goRestartHint = byId<HTMLParagraphElement>('gameover-restart-hint');
 
+const screenCinema = byId<HTMLElement>('screen-cinema');
+const cinemaLocation = byId<HTMLElement>('cinema-location');
+const cinemaProgress = byId<HTMLElement>('cinema-progress');
+const cinemaSpeaker = byId<HTMLElement>('cinema-speaker');
+const cinemaHint = byId<HTMLElement>('cinema-hint');
+const cinemaText = byId<HTMLParagraphElement>('cinema-text');
+const cinemaChoices = byId<HTMLDivElement>('cinema-choices');
+const btnCinemaSkip = byId<HTMLButtonElement>('btn-cinema-skip');
+
 let shopOpen = false;
 let campaignOpen = false;
 let briefLevelId: number | null = null;
 let lastSummary: RunSummary | null = null;
 let shopFeedbackTimer: number | null = null;
+let cinemaOnDone: (() => void) | null = null;
+let cinemaRenderedChoicesBeatIdx = -1;
+
+const cutscene = new CutscenePlayer({
+  onComplete: () => {
+    screenCinema.classList.add('hidden');
+    cinemaChoices.classList.add('hidden');
+    cinemaChoices.textContent = '';
+    cinemaRenderedChoicesBeatIdx = -1;
+    const cb = cinemaOnDone;
+    cinemaOnDone = null;
+    cb?.();
+  },
+  onChoice: ({ choiceId, alignment, buff }) => {
+    game.audio.playMilestone();
+    game.recordStoryChoice(choiceId, alignment, buff);
+  },
+  onBeatChange: () => {
+    cinemaRenderedChoicesBeatIdx = -1;
+    game.audio.playUiClick();
+    syncCinemaUI();
+  },
+});
+
+function formatSpeakerBadge(speaker: string, customLabel?: string): { text: string; cls: string } {
+  if (customLabel) {
+    const cls =
+      speaker === 'ARCHITECT'
+        ? 'architect'
+        : speaker === 'SUBJECT-00'
+          ? 'subject00'
+          : speaker === 'SUBJECT-02'
+            ? 'subject02'
+            : speaker === 'NARRATOR'
+              ? 'narrator'
+              : speaker === 'SYSTEM'
+                ? 'system'
+                : 'subject';
+    return { text: customLabel, cls };
+  }
+  switch (speaker) {
+    case 'ARCHITECT':
+      return { text: 'ARCHITECT // 制作者', cls: 'architect' };
+    case 'SUBJECT-00':
+      return { text: 'SUBJECT-00 // 失踪乐手', cls: 'subject00' };
+    case 'SUBJECT-02':
+      return { text: 'SUBJECT-02 // 速通残影', cls: 'subject02' };
+    case 'SUBJECT-01':
+      return { text: 'SUBJECT-01 // 你', cls: 'subject' };
+    case 'NARRATOR':
+      return { text: 'SCENE // 实景', cls: 'narrator' };
+    default:
+      return { text: 'SYSTEM // 终端', cls: 'system' };
+  }
+}
+
+function syncCinemaUI(): void {
+  const scene = cutscene.getScene();
+  const beat = cutscene.getCurrentBeat();
+  if (!scene || !beat) return;
+
+  const prog = cutscene.getProgress();
+  cinemaLocation.textContent = scene.locationTag;
+  cinemaProgress.textContent = `${prog.current} / ${prog.total}`;
+
+  const badge = formatSpeakerBadge(beat.speaker, beat.speakerLabel);
+  cinemaSpeaker.textContent = badge.text;
+  cinemaSpeaker.className = `cinema-speaker ${badge.cls}`;
+  cinemaText.textContent = cutscene.getDisplayedText();
+
+  const waitingChoice = cutscene.isWaitingForChoice();
+  cinemaHint.textContent = waitingChoice
+    ? '请选择接下来的行动（按 1 / 2 或点击）'
+    : cutscene.isTyping()
+      ? '点击 / Space 补全字幕'
+      : '点击 / Space 继续 ▸';
+
+  if (waitingChoice && beat.choices) {
+    if (cinemaRenderedChoicesBeatIdx !== prog.current) {
+      cinemaRenderedChoicesBeatIdx = prog.current;
+      cinemaChoices.textContent = '';
+      beat.choices.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `cinema-choice-btn ${opt.alignment}`;
+        const label = document.createElement('span');
+        label.textContent = `[${idx + 1}] ${opt.label}`;
+        btn.append(label);
+        if (opt.buff) {
+          const meta = STORY_BUFF_META[opt.buff];
+          const pill = document.createElement('span');
+          pill.className = 'cinema-choice-buff';
+          pill.style.setProperty('--buff-color', meta.color);
+          pill.textContent = `下关增益：${meta.short}`;
+          btn.append(pill);
+        }
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          cutscene.choose(idx as 0 | 1);
+          syncCinemaUI();
+        });
+        cinemaChoices.append(btn);
+      });
+    }
+    cinemaChoices.classList.remove('hidden');
+  } else {
+    cinemaChoices.classList.add('hidden');
+  }
+}
+
+function startCinema(scene: CutsceneDef, onDone: () => void): void {
+  game.audio.unlock();
+  game.audio.setBgmMode('menu');
+  cinemaOnDone = onDone;
+  cinemaRenderedChoicesBeatIdx = -1;
+  screenTitle.classList.add('hidden');
+  screenCampaign.classList.add('hidden');
+  screenBrief.classList.add('hidden');
+  screenShop.classList.add('hidden');
+  screenPause.classList.add('hidden');
+  screenGameOver.classList.add('hidden');
+  hud.classList.add('hidden');
+  screenCinema.classList.remove('hidden');
+  cutscene.start(scene);
+  syncCinemaUI();
+}
+
+function launchStoryLevelWithPrologue(levelId: number): void {
+  if (levelId === 1 && !game.save.seenPrologue) {
+    briefLevelId = null;
+    campaignOpen = false;
+    startCinema(getPrologueCutscene(), () => {
+      game.markPrologueSeen();
+      game.startStoryLevel(1);
+    });
+    return;
+  }
+  game.startStoryLevel(levelId);
+}
 
 function isTitleModalOpen(): boolean {
   return shopOpen || campaignOpen || briefLevelId !== null;
@@ -521,7 +677,17 @@ function applyEndingChoice(ending: StoryEnding): void {
 }
 
 let previousScreenState: GameState = 'TITLE';
+let gameOverDelayTimer: number | null = null;
+
+function cancelGameOverDelay(): void {
+  if (gameOverDelayTimer !== null) {
+    window.clearTimeout(gameOverDelayTimer);
+    gameOverDelayTimer = null;
+  }
+}
+
 function syncScreens(state: GameState, summary?: RunSummary): void {
+  cancelGameOverDelay();
   if (state !== 'TITLE') {
     shopOpen = false;
     campaignOpen = false;
@@ -530,8 +696,31 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
   }
   syncTitleOverlays();
   screenPause.classList.toggle('hidden', state !== 'PAUSED');
-  screenGameOver.classList.toggle('hidden', state !== 'GAME_OVER');
-  hud.classList.toggle('hidden', state === 'TITLE');
+
+  const isStoryClearCinema = Boolean(
+    state === 'GAME_OVER' && summary && summary.mode === 'story' && summary.storyCleared && summary.storyLevelId,
+  );
+  const isCrashRagdoll = Boolean(state === 'GAME_OVER' && (!summary || !summary.storyCleared));
+
+  if (state !== 'GAME_OVER') {
+    screenGameOver.classList.add('hidden');
+  } else if (isStoryClearCinema) {
+    screenGameOver.classList.add('hidden');
+  } else if (isCrashRagdoll) {
+    // Brief window so the player sees the ragdoll impact tumble before the Game Over panel appears.
+    screenGameOver.classList.add('hidden');
+    gameOverDelayTimer = window.setTimeout(() => {
+      gameOverDelayTimer = null;
+      if (game.state === 'GAME_OVER' && !cutscene.isActive()) {
+        screenGameOver.classList.remove('hidden');
+        screenGameOver.scrollTop = 0;
+      }
+    }, 520);
+  } else {
+    screenGameOver.classList.remove('hidden');
+  }
+
+  hud.classList.toggle('hidden', state === 'TITLE' || isStoryClearCinema);
 
   // Clear stale milestone banners when returning to menu, dying, or starting a fresh run.
   if (state === 'TITLE' || state === 'GAME_OVER' || (state === 'PLAYING' && previousScreenState !== 'PAUSED')) {
@@ -573,6 +762,13 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
       }
       btnRestart.textContent = '重玩本关';
       goRestartHint.classList.add('hidden');
+
+      startCinema(getLevelClearCutscene(storyLevel.id), () => {
+        if (game.state === 'GAME_OVER') {
+          screenGameOver.classList.remove('hidden');
+          screenGameOver.scrollTop = 0;
+        }
+      });
     } else {
       goHeading.textContent = summary.mode === 'story' && storyLevel ? `第 ${storyLevel.id} 关 · 信号中断` : 'SIGNAL LOST';
       goStoryLog.classList.add('hidden');
@@ -680,9 +876,14 @@ window.addEventListener('keydown', unlockMenuAudio, { once: true });
 // Unified keyboard & mobile swipe controller
 const input = new InputController(appRoot, {
   onJumpPress: (source) => {
+    if (cutscene.isActive()) {
+      cutscene.advance();
+      syncCinemaUI();
+      return;
+    }
     if (briefLevelId !== null) {
       const targetId = briefLevelId;
-      game.startStoryLevel(targetId);
+      launchStoryLevelWithPrologue(targetId);
       return;
     }
     if (isTitleModalOpen()) return;
@@ -690,11 +891,16 @@ const input = new InputController(appRoot, {
   },
   onJumpRelease: (reason) => game.onJumpRelease(reason),
   onDownPress: (source) => {
+    if (cutscene.isActive()) return;
     if (isTitleModalOpen()) return;
     game.onDownPress(source);
   },
   onDownRelease: (reason) => game.onDownRelease(reason),
   onPauseToggle: () => {
+    if (cutscene.isActive()) {
+      cutscene.skip();
+      return;
+    }
     if (briefLevelId !== null) {
       closeBriefing();
       return;
@@ -710,9 +916,14 @@ const input = new InputController(appRoot, {
     game.togglePause();
   },
   onQuickConfirm: () => {
+    if (cutscene.isActive()) {
+      cutscene.advance();
+      syncCinemaUI();
+      return;
+    }
     if (briefLevelId !== null) {
       const targetId = briefLevelId;
-      game.startStoryLevel(targetId);
+      launchStoryLevelWithPrologue(targetId);
       return;
     }
     if (isTitleModalOpen()) return;
@@ -726,6 +937,33 @@ const input = new InputController(appRoot, {
 });
 game.setHeldStateProvider(() => input.getHeldState());
 
+// Cinema Mode direct keyboard & click controls
+window.addEventListener('keydown', (e) => {
+  if (!cutscene.isActive()) return;
+  if (e.key === '1' && cutscene.isWaitingForChoice()) {
+    e.preventDefault();
+    cutscene.choose(0);
+    syncCinemaUI();
+  } else if (e.key === '2' && cutscene.isWaitingForChoice()) {
+    e.preventDefault();
+    cutscene.choose(1);
+    syncCinemaUI();
+  }
+});
+
+screenCinema.addEventListener('click', (e) => {
+  if (!cutscene.isActive()) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('button')) return;
+  cutscene.advance();
+  syncCinemaUI();
+});
+
+btnCinemaSkip.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cutscene.skip();
+});
+
 // Menu & HUD buttons
 btnStart.addEventListener('click', () => openCampaign());
 btnEndless.addEventListener('click', () => game.startRun());
@@ -734,10 +972,17 @@ btnShopBack.addEventListener('click', () => closeShop());
 btnCampaignContinue.addEventListener('click', () => {
   openBriefing(getNextUnlockedStoryLevelId(game.save.clearedStoryLevels));
 });
+btnCampaignPrologue.addEventListener('click', () => {
+  campaignOpen = false;
+  startCinema(getPrologueCutscene(), () => {
+    game.markPrologueSeen();
+    openCampaign();
+  });
+});
 btnCampaignBack.addEventListener('click', () => closeCampaign());
 btnBriefGo.addEventListener('click', () => {
   if (briefLevelId !== null) {
-    game.startStoryLevel(briefLevelId);
+    launchStoryLevelWithPrologue(briefLevelId);
   }
 });
 btnBriefBack.addEventListener('click', () => closeBriefing());
@@ -777,8 +1022,15 @@ function frame(now: number): void {
   const dt = (now - lastTime) / 1000;
   lastTime = now;
 
-  game.update(dt);
-  renderer.render(game);
+  if (cutscene.isActive()) {
+    game.elapsedTime += Math.min(Math.max(dt, 0), 0.05);
+    cutscene.update(dt);
+    syncCinemaUI();
+    renderer.render(game, cutscene);
+  } else {
+    game.update(dt);
+    renderer.render(game);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

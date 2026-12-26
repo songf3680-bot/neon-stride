@@ -4,6 +4,10 @@ export type RunMode = 'endless' | 'story';
 
 export type StoryEnding = 'revenge' | 'redemption';
 
+export type AlignmentAxis = 'humanity' | 'vengeance';
+
+export type StoryBuffKind = 'start_shield' | 'magnet_boost' | 'charge_boost';
+
 export type SkinId = 'default' | 'volt' | 'emerald' | 'crimson' | 'frost' | 'solar' | 'ghost' | 'apex';
 
 export type InputSource = 'keyboard' | 'touch';
@@ -131,6 +135,9 @@ export interface SaveData {
   clearedStoryLevels: number[];
   campaignCompleted: boolean;
   storyEnding: StoryEnding | null;
+  seenPrologue: boolean;
+  storyChoices: Record<string, AlignmentAxis>;
+  pendingStoryBuff: StoryBuffKind | null;
 }
 
 export interface RunSummary {

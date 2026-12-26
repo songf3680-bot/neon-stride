@@ -1,0 +1,1075 @@
+{
+  "version": 1,
+  "scenes": {
+    "prologue": {
+      "id": "prologue",
+      "title": "序章 · 雨夜上传",
+      "subtitle": "现实世界 → 意识坠落",
+      "locationTag": "现实世界 · 23:42 · 霓虹科技 7F 测试室",
+      "beats": [
+        {
+          "backdrop": "real_office",
+          "prop": "none",
+          "leftActor": "protagonist_human",
+          "leftPose": "walk_in",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "窗外暴雨敲打玻璃。你捏着便利店刚买的热豆浆，推开了 7 楼独立游戏工作室的门。"
+        },
+        {
+          "backdrop": "real_office",
+          "prop": "none",
+          "leftActor": "protagonist_human",
+          "leftPose": "talk",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "speakerLabel": "林沉 // 技术记者",
+          "text": "陈工，你发的匿名爆料邮件我看了。你说你们的「拟人跑酷 AI」根本不是算法，是什么意思？"
+        },
+        {
+          "backdrop": "real_office",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_human",
+          "leftPose": "idle",
+          "rightActor": "architect",
+          "rightPose": "talk",
+          "speaker": "ARCHITECT",
+          "speakerLabel": "陈默 // 游戏制作者",
+          "text": "别急着录音，林记者。戴上这台脑机原型机试跑 30 秒，你就会明白什么叫“最真实的人类操作手感”。"
+        },
+        {
+          "backdrop": "real_office",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_human",
+          "leftPose": "shock",
+          "rightActor": "architect",
+          "rightPose": "confront",
+          "speaker": "ARCHITECT",
+          "speakerLabel": "陈默 // 游戏制作者",
+          "text": "——顺便，你妹妹半小时前给你发了语音。放心，我把你的肉身好好锁在地下室 B2 了。",
+          "effect": "alarm"
+        },
+        {
+          "backdrop": "black_hole",
+          "prop": "black_hole",
+          "leftActor": "protagonist_human",
+          "leftPose": "fall",
+          "rightActor": "architect",
+          "rightPose": "vanish",
+          "speaker": "SYSTEM",
+          "text": "神经桥接强制接管！脚下地板崩塌成一道旋转的霓虹黑洞，你的意识被连根抽离——",
+          "effect": "vortex_pull"
+        },
+        {
+          "backdrop": "black_hole",
+          "prop": "black_hole",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "fall",
+          "rightActor": null,
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "咳……身体变成数据了？！不管是谁设的局，先活下去，再把这台破服务器掀翻！",
+          "effect": "glitch"
+        }
+      ]
+    },
+    "level_1_clear": {
+      "id": "level_1_clear",
+      "title": "第 1 关 · 遗落的工牌",
+      "subtitle": "现实记忆碎片 #01",
+      "locationTag": "扇区 01 终点 // 异常垃圾回收站",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": null,
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "冲过防火墙门后，你在数据废墟里停下脚步——一块微弱发光的现实记者工牌悬在半空。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "architect",
+          "rightPose": "walk_in",
+          "speaker": "ARCHITECT",
+          "text": "哟，刚开机就能跳过 800 米校准赛道？这块废缓存本来该删掉的，离它远点，小测试员。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "工牌背面的磁条还在发烫……上面刻着我的名字，还有地下室 B2 的门禁编号。",
+          "choices": [
+            {
+              "id": "ch1_keep_memory",
+              "label": "收好工牌，稳住心神保护记忆",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "SUBJECT-01",
+                  "text": "只要还记得自己是谁，我就不会变成你的 AI 傀儡。下关开局，用这层记忆护盾护住自己。"
+                },
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "idle",
+                  "rightActor": "architect",
+                  "rightPose": "vanish",
+                  "speaker": "ARCHITECT",
+                  "text": "啧，自我意识残留超标。下一扇区加派拦截，看你还能嘴硬多久。"
+                }
+              ]
+            },
+            {
+              "id": "ch1_hack_badge",
+              "label": "拆解工牌磁条，反灌进护盾回路",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "SUBJECT-01",
+                  "text": "谢了陈工，这枚门禁密钥正好能改写你的护盾充能阈值——准备挨打吧。",
+                  "effect": "flash"
+                },
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "idle",
+                  "rightActor": "architect",
+                  "rightPose": "vanish",
+                  "speaker": "ARCHITECT",
+                  "text": "什么？！你居然在沙盒里改写了底层参数……给我拦截他！"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_2_clear": {
+      "id": "level_2_clear",
+      "title": "第 2 关 · 未听完的语音",
+      "subtitle": "现实记忆碎片 #02",
+      "locationTag": "扇区 02 终点 // 延迟缓存节点",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": null,
+          "rightPose": "idle",
+          "speaker": "SYSTEM",
+          "text": "检测到加密语音包：『哥，今天下雨别太晚，锅里给你留了热汤……』信号在 4 秒处被强行截断。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "architect",
+          "rightPose": "talk",
+          "speaker": "ARCHITECT",
+          "text": "感人吧？你越惦记现实世界，肾上腺素模拟曲线就越逼真，投资人最喜欢看这种“鲜活反应”了。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "把活人关进跑酷测试场卖钱……你以为没人能顺着音频信号摸出你的真身？",
+          "choices": [
+            {
+              "id": "ch2_trace_voice",
+              "label": "放大语音残频，锁定所有记忆光粒",
+              "alignment": "humanity",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "architect",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "每一颗光粒里都夹着被切碎的记忆——我会把它们一颗不落地吸回来，回家见她。"
+                }
+              ]
+            },
+            {
+              "id": "ch2_overload_comm",
+              "label": "反推语音端口，烧穿制作者的监控线",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "滋——我的监听耳机冒烟了！你这家伙真不是普通小白鼠！",
+                  "effect": "shake"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_3_clear": {
+      "id": "level_3_clear",
+      "title": "第 3 关 · 音频线程的幽灵",
+      "subtitle": "初遇 SUBJECT-00",
+      "locationTag": "扇区 03 终点 // 隐藏合成器线程",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject00",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "跑道尽头的低频共振突然变得清晰——一道紫色全息人影正守在脉动的合成器核心旁。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "嘘，别出声，陈默的巡检脚本刚过去。我是 00 号——被锁在这儿替游戏 24 小时演奏 BGM 的失踪乐手。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "你不是唯一的受害者，前面还有个 02 号。我能在鼓点里给你藏个后门，你选哪一种？",
+          "choices": [
+            {
+              "id": "ch3_shield_harmony",
+              "label": "把你的节拍做成护盾，我们一起逃出去",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "哈，好久没人说“一起”了。拿好这层 8 秒声波护盾，去第二幕找 02 号吧！",
+                  "effect": "flash"
+                }
+              ]
+            },
+            {
+              "id": "ch3_magnet_bass",
+              "label": "把整条音轨的算力抽出来，吸干他的矿池",
+              "alignment": "vengeance",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "够狠，我喜欢。下关光粒磁吸半径拉满，顺便替我砸烂他的紫晶扇区！"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_4_clear": {
+      "id": "level_4_clear",
+      "title": "第 4 关 · 多出来的一拍",
+      "subtitle": "失踪乐手的返听频道",
+      "locationTag": "扇区 04 终点 // 紫雾清洗区 · 废音轨",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject00",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "圆锯停了。终点的音频核心还在响，两短一长。00 抬手，按住了所有琴键。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject00",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "你手都没动，谁还在敲？"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "我把伴奏静了三个月，今天头一回有人答我。听，回收站里有个 02 号。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "陈默拿咱俩的通话当杂音，马上要清掉了。最后一小节，给谁听？",
+          "choices": [
+            {
+              "id": "ch4_answer",
+              "label": "敲回去，让 02 听见我们",
+              "alignment": "humanity",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "shock",
+                  "rightActor": "subject02",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-02",
+                  "text": "两短一长，收到！我把碎片往你那边送。哥们儿，你抢拍了。",
+                  "effect": "flash"
+                }
+              ]
+            },
+            {
+              "id": "ch4_encore",
+              "label": "把杂音送进陈默的返听耳机",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "谁把我的「删除失败」采样了？怎么还有和声？！",
+                  "effect": "shake"
+                },
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "idle",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "陈工的高音还挺有穿透力。拿去，下关给护盾充电能快点。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_5_clear": {
+      "id": "level_5_clear",
+      "title": "第 5 关 · 三个绿色的点",
+      "subtitle": "融资演示的隐藏页",
+      "locationTag": "扇区 05 终点 // 记忆回收站 · B2 实时镜像",
+      "beats": [
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject02",
+          "rightPose": "confront",
+          "speaker": "NARRATOR",
+          "text": "02 把融资演示翻到最后一页。三座维生舱浮出黑暗，舱盖上各有一点绿光。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "我直播那天戴的护腕还在。看，陈默把咱们三个填进了「零人力成本」那一栏。"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "三个人的心跳都在。等一下，怎么还有第四条线？"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "那是陈默的头盔。全双工，他听得见咱们，咱们也能往回送东西。",
+          "effect": "flash",
+          "choices": [
+            {
+              "id": "ch5_vitals",
+              "label": "收拢三份心跳记录，留作证据",
+              "alignment": "humanity",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "b2_cryo",
+                  "prop": "cryo_pod",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "subject02",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-02",
+                  "text": "原来我睡着了心跳也这么快。等出去了，得把直播间那句「全程心如止水」删了。"
+                }
+              ]
+            },
+            {
+              "id": "ch5_pitch",
+              "label": "把三个人的心跳接进融资演示",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "投资人问我，为什么每分钟要付七十二次心跳的版权费？",
+                  "effect": "glitch"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_6_clear": {
+      "id": "level_6_clear",
+      "title": "第 6 关 · 退出键归谁",
+      "subtitle": "高压封锁解除 · 键盘接管",
+      "locationTag": "扇区 06 终点 // 隔离带 · 快捷键映射台",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "architect",
+          "rightPose": "shock",
+          "speaker": "NARRATOR",
+          "text": "隔离墙倒下，露出一张悬空键盘。陈默每按一次退出，林沉面前的回车键就亮一下。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "architect",
+          "rightPose": "confront",
+          "speaker": "ARCHITECT",
+          "text": "我按了十七次退出，你怎么还在？"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "architect",
+          "rightPose": "shock",
+          "speaker": "SUBJECT-01",
+          "text": "陈工，这十七次都算你同意接受采访了。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "键盘归你了。快看，工牌背后还粘着你的便利店小票。",
+          "choices": [
+            {
+              "id": "ch6_receipt",
+              "label": "收好小票，记住欠他们的豆浆",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "subject02",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "背面写着「第二杯半价」。等我们出去，第三杯也算我的。",
+                  "effect": "flash"
+                }
+              ]
+            },
+            {
+              "id": "ch6_remap",
+              "label": "把十七次按键攒的电拿去充盾",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "talk",
+                  "speaker": "ARCHITECT",
+                  "text": "我就说怎么越按你那边越亮。现在连键盘都给你打工了？",
+                  "effect": "shake"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_7_clear": {
+      "id": "level_7_clear",
+      "title": "第 7 关 · 第四秒以后",
+      "subtitle": "妹妹的未读消息",
+      "locationTag": "扇区 07 终点 // 防火墙外环 · 监控收件箱",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "01，外环裂了。监控窗里有条新消息，头像是个捧汤碗的小姑娘。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "我妹。她小时候非说记者得有暗号，每次敲门都敲两短一长。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "你那条语音，第四秒后面还有声音。我给你接上了。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "SYSTEM",
+          "text": "语音续段：「哥，钥匙落家里也没事。照老样子敲，我给你开门。」"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-01",
+          "text": "刚发来的那条写着「我报警了，在楼下等你」。02，帮我把 B2 的位置送出去。",
+          "effect": "flash"
+        }
+      ]
+    },
+    "level_8_clear": {
+      "id": "level_8_clear",
+      "title": "第 8 关 · 安全弹窗",
+      "subtitle": "中枢密钥 · 三人缓存就绪",
+      "locationTag": "扇区 08 终点 // 内核风暴 · 设备管理台",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "architect",
+          "rightPose": "shock",
+          "speaker": "NARRATOR",
+          "text": "终点弹出一把中枢密钥。三个人的意识刚存进安全区，屏幕外就传来一声咔哒。",
+          "effect": "shake"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "architect",
+          "rightPose": "shock",
+          "speaker": "ARCHITECT",
+          "text": "我头盔的卡扣锁死了！谁点的「安全移除设备」？"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "你给三座舱只装了一个解锁键，倒给自己的头盔装了两个。"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "密钥能再开一条通道。B2 的位置已经发出去了，这条怎么用？",
+          "effect": "flash",
+          "choices": [
+            {
+              "id": "ch8_beacon",
+              "label": "把三座舱的信号汇成求救灯",
+              "alignment": "humanity",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "b2_cryo",
+                  "prop": "cryo_pod",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "灯亮了！三个人的心跳凑不齐一个拍子。我这辈子没听过这么好的现场。",
+                  "effect": "flash"
+                }
+              ]
+            },
+            {
+              "id": "ch8_invoice",
+              "label": "让陈默听听他的设备报价",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "「解锁服务暂不可用，您排在第 4 位」……前面三个能让我插个队吗？",
+                  "effect": "glitch"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_9_clear": {
+      "id": "level_9_clear",
+      "title": "第 9 关 · 门的另一边",
+      "subtitle": "死锁解除 · B2 门禁回声",
+      "locationTag": "扇区 09 终点 // 死锁防线 · 地下室门禁",
+      "beats": [
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject02",
+          "rightPose": "shock",
+          "speaker": "NARRATOR",
+          "text": "死锁碎成红光。维生舱的监控画面里，走廊尽头多了一道手电光。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "有人找到 B2 了！可这扇门从里头焊死了，他们听得见咱们吗？"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "kneel",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "我把手贴在舱盖上了。你听，外头也在敲，两短一长。"
+        },
+        {
+          "backdrop": "b2_cryo",
+          "prop": "cryo_pod",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "管理员凭证掉出来了。还能发一条广播，快，赤红区要关门了！",
+          "effect": "alarm",
+          "choices": [
+            {
+              "id": "ch9_rescue",
+              "label": "给门外报出三座舱的位置",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "b2_cryo",
+                  "prop": "cryo_pod",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "subject02",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "靠门的是 02，中间是我，最里面是 00。别漏了最安静的那个，他平时可吵了。"
+                },
+                {
+                  "backdrop": "b2_cryo",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "idle",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "听见了。等出去我给你家门铃写个二十分钟的前奏。"
+                }
+              ]
+            },
+            {
+              "id": "ch9_revoke",
+              "label": "用陈默的声音宣读撤权通知",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "「您已被管理员移出管理员组」？这句配音我明明录得很温柔啊！",
+                  "effect": "glitch"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_10_clear": {
+      "id": "level_10_clear",
+      "title": "第 10 关 · 被剪掉的三十秒",
+      "subtitle": "赤红核心 · 采访原声",
+      "locationTag": "扇区 10 终点 // 核心外层 · 证据箱",
+      "beats": [
+        {
+          "backdrop": "root_core",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "architect",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "证据箱里滚出一枚录音核心。雨声里，陈默又说了一遍「试跑三十秒」。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "architect",
+          "rightPose": "talk",
+          "speaker": "ARCHITECT",
+          "text": "这段你听过了。记者剪片子，不都得把空白剪掉吗？"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "shock",
+          "speaker": "SUBJECT-01",
+          "text": "空白？第十一秒我说了停。第十二秒，你把我话筒关了。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "audio_core",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "他关了你那支。我的采样器还开着，连他按下确认键的声音都在。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject00",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "原声存好了。00，准备唤醒三座舱。还剩两道门，这次谁说停，都得算数。"
+        }
+      ]
+    },
+    "level_11_clear": {
+      "id": "level_11_clear",
+      "title": "第 11 关 · 最后一格",
+      "subtitle": "接管进度 99% · 裁决待定",
+      "locationTag": "扇区 11 终点 // 逆向协议 · ROOT 门前",
+      "beats": [
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "最后一道门前，终端吐出一份回传名单。三个名字旁边，都有一格空白。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject02",
+          "rightPose": "confront",
+          "speaker": "SUBJECT-02",
+          "text": "我见过这张表。上回陈默替我勾了「本人自愿」。这次让我自己来。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject00",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-00",
+          "text": "00 确认回家。对了，别把我的耳鸣也当伴奏打包了。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "talk",
+          "rightActor": "subject02",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "02、00，还有我，三人都签好了。陈默那一栏，等过了门再填。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "门上有两个预览键。按哪个都只看一眼，最后拍板得等你拿到 ROOT。",
+          "choices": [
+            {
+              "id": "ch11_witness",
+              "label": "预览公开证词，听听 00 的开场白",
+              "alignment": "humanity",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "root_core",
+                  "prop": "audio_core",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "idle",
+                  "rightActor": "subject00",
+                  "rightPose": "talk",
+                  "speaker": "SUBJECT-00",
+                  "text": "我想好第一句了。「大家好，我是三个月前那场演出里，没能谢幕的人。」"
+                }
+              ]
+            },
+            {
+              "id": "ch11_loop",
+              "label": "预览惩罚循环，让陈默试跑三十秒",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "root_core",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "architect",
+                  "rightPose": "shock",
+                  "speaker": "ARCHITECT",
+                  "text": "三十秒到了！怎么又从三十开始了？！",
+                  "effect": "glitch"
+                },
+                {
+                  "backdrop": "root_core",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "architect",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "预览结束。陈工，这回你说停，我听见了。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "level_12_clear": {
+      "id": "level_12_clear",
+      "title": "第 12 关 · 根权限王座",
+      "subtitle": "最终对峙 · 肉身与真相",
+      "locationTag": "ROOT CORE // 地下室 B2 主控桥接点",
+      "beats": [
+        {
+          "backdrop": "root_core",
+          "prop": "root_throne",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "architect",
+          "rightPose": "kneel",
+          "speaker": "SYSTEM",
+          "text": "ROOT CORE 已击穿！最高管理权限移交至 SUBJECT-01，地下室 B2 维生舱门锁已解除。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "root_throne",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "kneel",
+          "speaker": "ARCHITECT",
+          "text": "等、等等！别把我的意识反向上传！我只是想做一款最逼真的跑酷游戏——放我出去，我把所有代码都给你！"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "cryo_pod",
+          "leftActor": "subject00",
+          "leftPose": "talk",
+          "rightActor": "subject02",
+          "rightPose": "talk",
+          "speaker": "SUBJECT-02",
+          "text": "01 号，00 号和我的回传通道都准备好了。外面警笛也快到了——剩下的，交给你按下最后的裁决键。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "root_throne",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "architect",
+          "rightPose": "kneel",
+          "speaker": "SUBJECT-01",
+          "text": "是把他反锁进自己造的无尽惩罚循环，还是公开罪证让所有人真正醒来……现在由我来选。"
+        }
+      ]
+    }
+  }
+}

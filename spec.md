@@ -170,3 +170,35 @@
 - **皮肤剧情进度解锁（`SkinDef.requiredStoryLevel`）**：
   - `default` / `volt` 开局可换（`0`），`emerald`（通关第 2 关）、`crimson`（第 4 关）、`frost`（第 6 关）、`solar`（第 8 关）、`ghost`（第 10 关）、`apex`（第 12 关通关）。未达剧情进度时 `selectOrBuySkin` 返回 `{ ok: false, status: 'story_locked', skin }`。
 - **存档兼容**：`SaveData` 新增 `clearedStoryLevels: number[]`（默认 `[]`）、`campaignCompleted: boolean`（默认 `false`）与 `storyEnding: 'revenge' | 'redemption' | null`（默认 `null`，已通关旧存档兼容迁移为 `'revenge'`），旧存档无损迁移。
+
+---
+
+## 11. 电影演出模式、现实序章与分支选项（v1.5）
+
+- **架构与职责边界**：
+  - `GameState` 保持 `TITLE | PLAYING | PAUSED | GAME_OVER` 不变，核心跑酷物理、碰撞箱与既有 64 项测试零回归。
+  - 新增纯逻辑演出播放器 `src/cutscene.ts`（`CutscenePlayer`）+ 原生 Canvas 2D 舞台渲染器 `src/cutsceneRenderer.ts` + 数据驱动剧本 `data/cutscenes.json`。
+  - **数据归属**：`data/cutscenes.json` 为单一剧本数据源。Antigravity 提供 `prologue`、`level_1_clear`、`level_2_clear`、`level_3_clear`、`level_12_clear` 完整样板；DeepSeek Harness 负责补全 `level_4_clear`–`level_11_clear` 及对应的 JSON Schema/完整性测试。未在 JSON 中定义的关卡自动回退使用 `src/campaign.ts` 的 `outro` 文本生成电影演出。
+- **剧本 JSON Schema（`data/cutscenes.json`）**：
+  - 顶层结构：`{ version: 1, scenes: Record<string, CutsceneDef> }`。
+  - `CutsceneDef`: `{ id, title, subtitle, locationTag, beats: CutsceneBeat[] }`。
+  - `CutsceneBeat`:
+    - `backdrop?: 'real_office' | 'black_hole' | 'cyber_terminal' | 'b2_cryo' | 'root_core'`
+    - `prop?: 'none' | 'work_badge' | 'hologram_terminal' | 'audio_core' | 'cryo_pod' | 'root_throne' | 'black_hole'`
+    - `leftActor?: 'protagonist_human' | 'protagonist_cyber' | 'architect' | 'subject00' | 'subject02' | null`
+    - `leftPose?: 'idle' | 'walk_in' | 'talk' | 'shock' | 'confront' | 'fall' | 'kneel' | 'vanish'`
+    - `rightActor?: CutsceneActorKind | null`, `rightPose?: CutscenePose`
+    - `speaker: 'ARCHITECT' | 'SUBJECT-01' | 'SUBJECT-00' | 'SUBJECT-02' | 'SYSTEM' | 'NARRATOR'`
+    - `speakerLabel?: string`（可选覆写，如现实世界称呼 `林沉 // 技术记者`）
+    - `text: string`（中文对白，单句建议 ≤ 60 字以适配手机竖屏）
+    - `effect?: 'none' | 'glitch' | 'shake' | 'flash' | 'vortex_pull' | 'alarm'`
+    - `choices?: [CutsceneChoice, CutsceneChoice]`（可选 2 项互动分支，每项含 `{ id, label, alignment: 'humanity' | 'vengeance', buff?: 'start_shield' | 'magnet_boost' | 'charge_boost', reply: CutsceneBeat[] }`）
+- **剧情选项轻量关卡增益（仅作用于下一局剧情关，不改基础物理/碰撞箱）**：
+  - `start_shield`（记忆庇护）：下关开局附赠 `8s` 护盾。
+  - `magnet_boost`（残片共振）：下关额外 `+36px` 光粒磁吸。
+  - `charge_boost`（逆向超载）：下关护盾充能需求 `-2`（最低 `4` 颗）。
+- **触发时机与交互**：
+  - **现实世界序章（`prologue`）**：首次启动第 1 关时自动播放（现实雨夜办公室人物对话 → 遭袭触发旋转黑洞漩涡坠入虚拟世界 → 无缝开跑第 1 关），并可在 `#screen-campaign` 点击「重看序章」随时重播。
+  - **通关电影模式（`level_<n>_clear`）**：剧情关冲过终点后自动进入 2.39:1 上下黑边电影模式（隐藏 HUD，Canvas 展示发现物与人物同屏互动），播完或点击「跳过演出」后进入通关结算卡片。
+  - **交互**：点击画布 / 按 `Space` / `Enter` 补全打字机或推进下一幕；出现双选项时点击按钮或按 `1` / `2` 触发即时分支回应并记录倾向；`Esc` 或右上角按钮随时跳过。
+- **存档兼容**：`SaveData` 新增 `seenPrologue: boolean`（默认 `false`，已有通关记录的旧存档兼容为 `true`）与 `storyChoices: Record<string, 'humanity' | 'vengeance'>`（默认 `{}`）。
