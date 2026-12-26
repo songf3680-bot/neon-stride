@@ -631,36 +631,231 @@ test('action FX: jump and slide burst rings/particles match the tier table and g
   }
 });
 
-test('action FX: the 200-particle pool cap holds after apex jump and slide bursts overflow a full pool', () => {
-  const POOL_CAP = 200;
-  const makeLongLivedParticle = (): Particle => ({
-    x: 0,
+const POOL_CAP = 200;
+const OLD_POOL_COLOR = '#010203';
+
+function makeOldPoolParticle(index = 0): Particle {
+  return {
+    x: index,
     y: 0,
     vx: 0,
     vy: 0,
     size: 2,
-    color: '#ffffff',
+    color: OLD_POOL_COLOR,
     alpha: 1,
     life: 10,
     maxLife: 10,
     shape: 'square',
     rotation: 0,
     vRot: 0,
-  });
+  };
+}
 
-  for (const action of ['jump', 'slide'] as const) {
+/** 统计粒子池组成：旧占位粒子、新环、新非环粒子。 */
+function countPool(particles: Particle[]): { total: number; old: number; rings: number; particles: number } {
+  let old = 0;
+  let rings = 0;
+  let freshParticles = 0;
+  for (const p of particles) {
+    if (p.color === OLD_POOL_COLOR) old += 1;
+    else if (p.shape === 'ring') rings += 1;
+    else freshParticles += 1;
+  }
+  return { total: particles.length, old, rings, particles: freshParticles };
+}
+
+test('action FX: apex jump and slide bursts keep a full pool at === 200 and replace old particles with new FX', () => {
+  const cases = [
+    {
+      action: 'jump',
+      trigger: (game: Game) => game.onJumpPress('keyboard'),
+      wantRings: JUMP_FX_BY_TIER[5][0],
+      wantParticles: JUMP_FX_BY_TIER[5][1],
+    },
+    {
+      action: 'slide',
+      trigger: (game: Game) => game.onDownPress('keyboard'),
+      wantRings: SLIDE_FX_BY_TIER[5][0],
+      wantParticles: SLIDE_FX_BY_TIER[5][1],
+    },
+  ] as const;
+
+  for (const { action, trigger, wantRings, wantParticles } of cases) {
     const game = startFlat('apex');
-    for (let i = 0; i < POOL_CAP; i++) game.particles.push(makeLongLivedParticle());
-    if (action === 'jump') game.onJumpPress('keyboard');
-    else game.onDownPress('keyboard');
+    for (let i = 0; i < POOL_CAP; i++) game.particles.push(makeOldPoolParticle(i));
+    assert.equal(game.particles.length, POOL_CAP);
 
-    assert.ok(game.particles.length > POOL_CAP, `${action} 爆发应制造出超上限场景`);
+    trigger(game);
+
+    // 写入时即封顶：不允许先膨胀到 >200 再等 updateParticles 事后裁剪。
+    const afterBurst = countPool(game.particles);
+    assert.equal(afterBurst.total, POOL_CAP, `${action} 满池爆发写入完成时就必须保持 === 200`);
+    assert.equal(afterBurst.rings, wantRings, `${action} 新波纹环数量应为 ${wantRings}`);
+    assert.equal(afterBurst.particles, wantParticles, `${action} 新粒子数量应为 ${wantParticles}`);
+    assert.equal(
+      afterBurst.old,
+      POOL_CAP - wantRings - wantParticles,
+      `${action} 应只淘汰等量旧粒子，为新环/新粒子让出位置`,
+    );
+    assert.ok(afterBurst.old < POOL_CAP, `${action} 旧粒子必须被新特效实际替换`);
+    assert.ok(game.particles.every((p) => p.life > 0));
+
     game.update(0);
-    assert.equal(game.particles.length, POOL_CAP, `${action} 爆发后经粒子更新应被裁回 200 上限`);
-    assert.ok(game.particles.every((p) => p.life > 0), '超限裁剪后不应留下已死亡粒子');
-    assert.ok(
-      game.particles.filter((p) => p.shape === 'ring').length <= (action === 'jump' ? 4 : 3),
-      `${action} 的波纹环数不得超过最高档上限`,
+    assert.deepEqual(
+      countPool(game.particles),
+      afterBurst,
+      `${action} update(0) 后仍须 === 200，且新环/新粒子不得被误裁`,
+    );
+
+    // 随后 6 帧（0.1s）内所有新特效都尚未过期；持续尾迹/滑铲发射应继续替换旧粒子，池长度始终封顶。
+    let previousOld = afterBurst.old;
+    for (let frame = 1; frame <= 6; frame++) {
+      game.hazards = [];
+      game.orbs = [];
+      game.update(1 / 60);
+      const snapshot = countPool(game.particles);
+      assert.equal(snapshot.total, POOL_CAP, `${action} 第 ${frame} 帧写入后粒子池始终 === 200`);
+      assert.equal(snapshot.rings, wantRings, `${action} 第 ${frame} 帧新环不得被误裁`);
+      assert.ok(snapshot.old <= previousOld, `${action} 第 ${frame} 帧旧粒子数不应回升`);
+      assert.ok(game.particles.every((p) => p.life > 0), `${action} 第 ${frame} 帧池内不应有已死亡粒子`);
+      previousOld = snapshot.old;
+    }
+    assert.ok(previousOld < afterBurst.old, `${action} 后续新发射粒子应继续替换旧粒子`);
+  }
+});
+
+test('action FX: slide loop emission totals match across 30/60/120 FPS for all 8 skins', () => {
+  const FPS_LIST = [30, 60, 120] as const;
+  // 2.4s 在三种帧率下都是整帧（72/144/288 帧），且 rate×2.4 非整数，避免累积器整数边界的相位歧义。
+  const DURATION_SECONDS = 2.4;
+
+  for (const expected of EXPECTED_SKINS) {
+    const rate = (32 + expected.tier * 6) * (expected.tier >= 3 ? 1.5 : 1);
+    const expectedTotal = Math.floor(rate * DURATION_SECONDS + 1e-9);
+    const emittedByFps: number[] = [];
+
+    for (const fps of FPS_LIST) {
+      const game = startFlat(expected.id);
+      game.onDownPress('keyboard');
+      game.particles = [];
+
+      // 仅屏蔽皮肤尾迹粒子，确保统计到的全是 emitSlideLoopFx 的产出；滑铲循环本身仍按该皮肤的 tier 运行。
+      const equippedSkin = game.getEquippedSkin.bind(game);
+      game.getEquippedSkin = () => ({ ...equippedSkin(), trailStyle: 'prism' });
+
+      const seen = new Set<Particle>();
+      let emitted = 0;
+      const frames = Math.round(DURATION_SECONDS * fps);
+      for (let frame = 0; frame < frames; frame++) {
+        game.hazards = [];
+        game.orbs = [];
+        game.update(1 / fps);
+        for (const particle of game.particles) {
+          if (!seen.has(particle)) {
+            seen.add(particle);
+            emitted += 1;
+          }
+        }
+      }
+
+      assert.equal(game.state, 'PLAYING', `${expected.id} @ ${fps}fps 应持续存活`);
+      assert.equal(game.player.sliding, true, `${expected.id} @ ${fps}fps 测试期间必须持续按住滑铲`);
+      emittedByFps.push(emitted);
+    }
+
+    assert.equal(emittedByFps[0], emittedByFps[1], `${expected.id}: 30fps 与 60fps 滑铲发射总量应一致`);
+    assert.equal(emittedByFps[1], emittedByFps[2], `${expected.id}: 60fps 与 120fps 滑铲发射总量应一致`);
+    assert.equal(
+      emittedByFps[0],
+      expectedTotal,
+      `${expected.id}: ${DURATION_SECONDS}s 应按 ${rate}/s 恒频发射 ${expectedTotal} 颗`,
     );
   }
+});
+
+test('action FX: one frame of dense overlapping orb pickups with shield/overcharge bursts never exceeds 200', () => {
+  const game = startFlat('apex');
+  for (let i = 0; i < POOL_CAP; i++) game.particles.push(makeOldPoolParticle(i));
+
+  // 30 颗光粒叠在玩家中心，全部在同一次 update 内被拾取；apex 7 颗充盾，因此同帧会触发
+  // 1 次开盾（16 粒 + 1 环）和 3 次过载（各 18 粒），再加上 30×7 粒拾取爆发。
+  const ORB_COUNT = 30;
+  const probeIds = new Set<number>();
+  const vis = game.getPlayerVisualRect();
+  game.hazards = [];
+  game.orbs = Array.from({ length: ORB_COUNT }, (_, i) => {
+    const id = 50_000 + i;
+    probeIds.add(id);
+    return {
+      id,
+      x: vis.x + vis.w / 2,
+      y: vis.y + vis.h / 2,
+      radius: 8,
+      collected: false,
+    };
+  });
+
+  game.update(1 / 60);
+
+  assert.equal(game.state, 'PLAYING');
+  assert.equal(game.runEnergy, ORB_COUNT, '同帧 30 颗光粒都应完成拾取');
+  assert.equal(
+    game.orbs.filter((orb) => probeIds.has(orb.id) && !orb.collected).length,
+    0,
+    '探针光粒不得漏拾',
+  );
+  assert.equal(game.shieldActive, true, '同帧 30 颗光粒应触发开盾');
+  assert.equal(game.shieldTimer, 18, 'apex 开盾/过载时长应为 18s');
+  assert.equal(game.shieldCharge, ORB_COUNT % 7, '30 颗充能后应剩 2 颗进度');
+
+  const afterFrame = countPool(game.particles);
+  assert.equal(afterFrame.total, POOL_CAP, '单帧高密度拾取 + 开盾/过载爆发结束后粒子池仍 === 200');
+  assert.equal(afterFrame.old, 0, '同帧新增粒子数超过 200 时，旧占位粒子应被全部替换');
+  assert.ok(afterFrame.rings + afterFrame.particles === POOL_CAP);
+  assert.ok(game.particles.every((p) => p.life > 0), '高密度写入后池内不应留下已死亡粒子');
+});
+
+test('action FX: emitSkinTrail catches up at 20 FPS without backlog and caps per-frame emits', () => {
+  const DURATION_SECONDS = 1.8; // 20 FPS -> 36 帧, 60 FPS -> 108 帧; 1.8 / 0.036 = 50 次
+  const counts: Record<number, { afterimages: number; maxPerFrame: number }> = {};
+
+  for (const fps of [20, 60] as const) {
+    const game = startFlat('apex');
+    const seen = new Set<object>();
+    let maxPerFrame = 0;
+    const frames = Math.round(DURATION_SECONDS * fps);
+
+    for (let i = 0; i < frames; i++) {
+      game.hazards = [];
+      game.orbs = [];
+      const before = seen.size;
+      game.update(1 / fps);
+      for (const img of game.afterimages) seen.add(img);
+      const delta = seen.size - before;
+      if (delta > maxPerFrame) maxPerFrame = delta;
+    }
+
+    counts[fps] = { afterimages: seen.size, maxPerFrame };
+    assert.ok(maxPerFrame <= 2, `${fps}fps 单帧尾迹补发不应超过 2 次，实际 ${maxPerFrame}`);
+    assert.ok(game.particles.length <= POOL_CAP, `${fps}fps 粒子总数不得超过 ${POOL_CAP}`);
+  }
+
+  assert.ok(
+    Math.abs(counts[20].afterimages - counts[60].afterimages) <= 1,
+    `20fps(${counts[20].afterimages}) 与 60fps(${counts[60].afterimages}) 尾迹发射总数应一致`,
+  );
+
+  // 持续 20 FPS 跑完后切回 60 FPS，首帧不应出现积压爆发。
+  const recovery = startFlat('apex');
+  for (let i = 0; i < 40; i++) {
+    recovery.hazards = [];
+    recovery.orbs = [];
+    recovery.update(0.05);
+  }
+  const seenBefore = new Set<object>(recovery.afterimages);
+  recovery.hazards = [];
+  recovery.orbs = [];
+  recovery.update(1 / 60);
+  const firstRecoveryFrameEmits = recovery.afterimages.filter((img) => !seenBefore.has(img)).length;
+  assert.ok(firstRecoveryFrameEmits <= 1, `恢复 60fps 首帧不应补发积压，实际 ${firstRecoveryFrameEmits}`);
 });

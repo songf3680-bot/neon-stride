@@ -146,6 +146,7 @@ export class NeonRunnerGame {
   public floatingTexts: FloatingText[] = [];
 
   private static readonly MAX_PARTICLES = 200;
+  private static readonly MAX_TRAIL_EMITS_PER_FRAME = 2;
 
   private readonly chunks = new ChunkGenerator();
   private readonly hooks: GameHooks;
@@ -658,88 +659,99 @@ export class NeonRunnerGame {
   private emitSkinTrail(dt: number, interval: number, alpha: number): void {
     this.trailAccumulator += dt;
     if (this.trailAccumulator < interval) return;
-    this.trailAccumulator -= interval;
 
     const box = this.getPlayerVisualRect();
-    this.afterimages.push({
-      x: box.x,
-      y: box.y + box.h,
-      w: box.w,
-      h: box.h,
-      sliding: this.player.sliding,
-      alpha,
-    });
-
     const skin = this.getEquippedSkin();
-    if (skin.trailStyle === 'prism') return;
+    const colors = skin.trailStyle === 'prism' ? null : resolveSkinColors(skin, this.getCurrentTheme());
+    let emitted = 0;
 
-    const colors = resolveSkinColors(skin, this.getCurrentTheme());
-    const emitX = box.x + 2;
-    const emitY = box.y + box.h * (0.35 + Math.random() * 0.45);
+    while (this.trailAccumulator >= interval && emitted < NeonRunnerGame.MAX_TRAIL_EMITS_PER_FRAME) {
+      this.trailAccumulator -= interval;
+      emitted += 1;
 
-    if (skin.trailStyle === 'spark') {
-      this.pushParticle({
-        x: emitX,
-        y: emitY,
-        vx: -this.speed * 0.55 - Math.random() * 90,
-        vy: (Math.random() - 0.5) * 90,
-        size: 3.5 + Math.random() * 2,
-        color: Math.random() < 0.5 ? colors.primary : colors.visor,
-        alpha: 0.95,
-        life: 0.2,
-        maxLife: 0.2,
-        shape: 'shard',
-        rotation: Math.random() * Math.PI,
-        vRot: (Math.random() - 0.5) * 14,
+      this.afterimages.push({
+        x: box.x,
+        y: box.y + box.h,
+        w: box.w,
+        h: box.h,
+        sliding: this.player.sliding,
+        alpha,
       });
-    } else if (skin.trailStyle === 'solar') {
-      this.pushParticle({
-        x: emitX,
-        y: emitY,
-        vx: -this.speed * 0.4 - Math.random() * 50,
-        vy: -15 + (Math.random() - 0.5) * 40,
-        size: 4 + Math.random() * 3,
-        color: Math.random() < 0.6 ? colors.primary : colors.secondary,
-        alpha: 0.9,
-        life: 0.26,
-        maxLife: 0.26,
-        shape: 'square',
-        rotation: Math.random() * Math.PI,
-        vRot: (Math.random() - 0.5) * 8,
-      });
-    } else if (skin.trailStyle === 'holo' && Math.random() < 0.65) {
-      this.pushParticle({
-        x: emitX,
-        y: emitY,
-        vx: -this.speed * 0.35,
-        vy: (Math.random() - 0.5) * 24,
-        size: 3 + Math.random() * 2,
-        color: colors.secondary,
-        alpha: 0.8,
-        life: 0.28,
-        maxLife: 0.28,
-        shape: 'square',
-        rotation: 0,
-        vRot: 0,
-      });
-    } else if (skin.trailStyle === 'apex') {
-      const palette = [colors.primary, colors.secondary, colors.visor];
-      for (let i = 0; i < 2; i++) {
+
+      if (!colors) continue;
+
+      const emitX = box.x + 2;
+      const emitY = box.y + box.h * (0.35 + Math.random() * 0.45);
+
+      if (skin.trailStyle === 'spark') {
         this.pushParticle({
           x: emitX,
-          y: box.y + box.h * (0.2 + Math.random() * 0.65),
-          vx: -this.speed * 0.5 - Math.random() * 90,
-          vy: (Math.random() - 0.5) * 70,
-          size: 3.5 + Math.random() * 3,
-          color: palette[(i + Math.floor(this.elapsedTime * 12)) % palette.length],
+          y: emitY,
+          vx: -this.speed * 0.55 - Math.random() * 90,
+          vy: (Math.random() - 0.5) * 90,
+          size: 3.5 + Math.random() * 2,
+          color: Math.random() < 0.5 ? colors.primary : colors.visor,
           alpha: 0.95,
-          life: 0.3,
-          maxLife: 0.3,
+          life: 0.2,
+          maxLife: 0.2,
           shape: 'shard',
           rotation: Math.random() * Math.PI,
-          vRot: (Math.random() - 0.5) * 16,
+          vRot: (Math.random() - 0.5) * 14,
         });
+      } else if (skin.trailStyle === 'solar') {
+        this.pushParticle({
+          x: emitX,
+          y: emitY,
+          vx: -this.speed * 0.4 - Math.random() * 50,
+          vy: -15 + (Math.random() - 0.5) * 40,
+          size: 4 + Math.random() * 3,
+          color: Math.random() < 0.6 ? colors.primary : colors.secondary,
+          alpha: 0.9,
+          life: 0.26,
+          maxLife: 0.26,
+          shape: 'square',
+          rotation: Math.random() * Math.PI,
+          vRot: (Math.random() - 0.5) * 8,
+        });
+      } else if (skin.trailStyle === 'holo' && Math.random() < 0.65) {
+        this.pushParticle({
+          x: emitX,
+          y: emitY,
+          vx: -this.speed * 0.35,
+          vy: (Math.random() - 0.5) * 24,
+          size: 3 + Math.random() * 2,
+          color: colors.secondary,
+          alpha: 0.8,
+          life: 0.28,
+          maxLife: 0.28,
+          shape: 'square',
+          rotation: 0,
+          vRot: 0,
+        });
+      } else if (skin.trailStyle === 'apex') {
+        const palette = [colors.primary, colors.secondary, colors.visor];
+        for (let i = 0; i < 2; i++) {
+          this.pushParticle({
+            x: emitX,
+            y: box.y + box.h * (0.2 + Math.random() * 0.65),
+            vx: -this.speed * 0.5 - Math.random() * 90,
+            vy: (Math.random() - 0.5) * 70,
+            size: 3.5 + Math.random() * 3,
+            color: palette[(i + Math.floor(this.elapsedTime * 12)) % palette.length],
+            alpha: 0.95,
+            life: 0.3,
+            maxLife: 0.3,
+            shape: 'shard',
+            rotation: Math.random() * Math.PI,
+            vRot: (Math.random() - 0.5) * 16,
+          });
+        }
       }
+    }
+
+    // Drop excess backlog if low FPS hits the per-frame emit cap.
+    if (this.trailAccumulator >= interval) {
+      this.trailAccumulator %= interval;
     }
   }
 
