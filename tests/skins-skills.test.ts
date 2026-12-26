@@ -876,13 +876,13 @@ test('action FX: emitSkinTrail large dt emits at most 2, drops excess backlog an
   assert.equal(game.afterimages.length, 2, '积压超过 2 次时单帧最多补发 2 道残影');
   assert.equal(game.particles.length, 4, 'apex 每次尾迹发射 2 颗粒子，2 次补发应只生成 4 颗新粒子');
 
-  // 丢弃多余积压后只保留余数（约 0.006s）：再走 0.024s 仍不足一个 interval，不应立刻补发旧积压。
+  // 丢弃多余积压后只保留余数（约 0.006s）：先走 0.024s 累计到约 0.030s，仍不足一个 interval，不应补发。
   trail.emitSkinTrail(0.024, interval, 0.34);
   assert.equal(game.afterimages.length, 2, '多余积压应被丢弃，不能把原先应发的 4 次全部补齐');
   assert.equal(game.particles.length, 4);
 
-  // 余数约 0.006s 被保留：再经过 0.035s 累加超过 0.036s，恰好补发 1 次。
-  trail.emitSkinTrail(0.035, interval, 0.34);
+  // 再走 0.008s，保留的余数使其累计约 0.038s 并恰好补发 1 次；若余数被清零，两段合计仅 0.032s，必然失败。
+  trail.emitSkinTrail(0.008, interval, 0.34);
   assert.equal(game.afterimages.length, 3, '保留的余数应继续参与下一帧发射');
   assert.equal(game.particles.length, 6);
 });
