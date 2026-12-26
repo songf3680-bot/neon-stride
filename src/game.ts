@@ -145,10 +145,13 @@ export class NeonRunnerGame {
   public afterimages: Afterimage[] = [];
   public floatingTexts: FloatingText[] = [];
 
+  private static readonly MAX_PARTICLES = 200;
+
   private readonly chunks = new ChunkGenerator();
   private readonly hooks: GameHooks;
   private generatedUpToX = 0;
   private trailAccumulator = 0;
+  private slideFxAccumulator = 0;
   private lastHudKey = '';
   private viewRightWorldExtent: number = WORLD.MIN_VIEW_WIDTH + 520;
   private heldStateProvider: (() => { jumpHeld: boolean; downHeld: boolean }) | null = null;
@@ -267,20 +270,7 @@ export class NeonRunnerGame {
     const px = this.player.x + WORLD.PLAYER_STAND_W / 2;
     const py = this.player.y - 26;
     this.spawnBurst(px, py, colors.primary, 16, 'shard');
-    this.particles.push({
-      x: px,
-      y: py,
-      vx: 0,
-      vy: 0,
-      size: 16,
-      color: colors.primary,
-      alpha: 1,
-      life: 0.36,
-      maxLife: 0.36,
-      shape: 'ring',
-      rotation: 0,
-      vRot: 0,
-    });
+    this.spawnRing(px, py, colors.primary, 16, 0.36);
     return { ok: true, status: 'unlocked', skin };
   }
 
@@ -331,6 +321,7 @@ export class NeonRunnerGame {
     this.shakeIntensity = 0;
     this.restartCooldown = 0;
     this.trailAccumulator = 0;
+    this.slideFxAccumulator = 0;
     this.lastHudKey = '';
     this.jumpHeldAtPause = false;
     this.player = this.createInitialPlayer();
@@ -448,6 +439,7 @@ export class NeonRunnerGame {
     this.shakeIntensity = 0;
     this.restartCooldown = 0;
     this.trailAccumulator = 0;
+    this.slideFxAccumulator = 0;
     this.lastHudKey = '';
     this.jumpHeldAtPause = false;
 
@@ -666,7 +658,7 @@ export class NeonRunnerGame {
   private emitSkinTrail(dt: number, interval: number, alpha: number): void {
     this.trailAccumulator += dt;
     if (this.trailAccumulator < interval) return;
-    this.trailAccumulator = 0;
+    this.trailAccumulator -= interval;
 
     const box = this.getPlayerVisualRect();
     this.afterimages.push({
@@ -686,7 +678,7 @@ export class NeonRunnerGame {
     const emitY = box.y + box.h * (0.35 + Math.random() * 0.45);
 
     if (skin.trailStyle === 'spark') {
-      this.particles.push({
+      this.pushParticle({
         x: emitX,
         y: emitY,
         vx: -this.speed * 0.55 - Math.random() * 90,
@@ -701,7 +693,7 @@ export class NeonRunnerGame {
         vRot: (Math.random() - 0.5) * 14,
       });
     } else if (skin.trailStyle === 'solar') {
-      this.particles.push({
+      this.pushParticle({
         x: emitX,
         y: emitY,
         vx: -this.speed * 0.4 - Math.random() * 50,
@@ -716,7 +708,7 @@ export class NeonRunnerGame {
         vRot: (Math.random() - 0.5) * 8,
       });
     } else if (skin.trailStyle === 'holo' && Math.random() < 0.65) {
-      this.particles.push({
+      this.pushParticle({
         x: emitX,
         y: emitY,
         vx: -this.speed * 0.35,
@@ -733,7 +725,7 @@ export class NeonRunnerGame {
     } else if (skin.trailStyle === 'apex') {
       const palette = [colors.primary, colors.secondary, colors.visor];
       for (let i = 0; i < 2; i++) {
-        this.particles.push({
+        this.pushParticle({
           x: emitX,
           y: box.y + box.h * (0.2 + Math.random() * 0.65),
           vx: -this.speed * 0.5 - Math.random() * 90,
@@ -856,8 +848,12 @@ export class NeonRunnerGame {
     if (this.player.grounded) {
       this.player.runCycle += dt * (this.speed / 28);
       if (this.player.sliding) {
-        this.emitSlideLoopFx();
+        this.emitSlideLoopFx(dt);
+      } else {
+        this.slideFxAccumulator = 0;
       }
+    } else {
+      this.slideFxAccumulator = 0;
     }
 
     this.emitSkinTrail(dt, 0.036, 0.34);
@@ -1149,20 +1145,7 @@ export class NeonRunnerGame {
     const theme = this.getCurrentTheme();
     this.spawnBurst(hx, hy, theme.hazard, 16, 'shard');
     this.spawnBurst(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, theme.primary, 12, 'square');
-    this.particles.push({
-      x: this.player.x + WORLD.PLAYER_STAND_W / 2,
-      y: this.player.y - 26,
-      vx: 0,
-      vy: 0,
-      size: 18,
-      color: theme.primary,
-      alpha: 1,
-      life: 0.32,
-      maxLife: 0.32,
-      shape: 'ring',
-      rotation: 0,
-      vRot: 0,
-    });
+    this.spawnRing(this.player.x + WORLD.PLAYER_STAND_W / 2, this.player.y - 26, theme.primary, 18, 0.32);
     this.spawnFloatingText(
       this.player.x + WORLD.PLAYER_STAND_W / 2,
       this.player.y - WORLD.PLAYER_STAND_H - 14,
@@ -1189,20 +1172,7 @@ export class NeonRunnerGame {
     const theme = this.getCurrentTheme();
     this.spawnBurst(cx, cy, theme.player, 18, 'shard');
     this.spawnBurst(cx, cy, theme.hazard, 12, 'shard');
-    this.particles.push({
-      x: cx,
-      y: cy,
-      vx: 0,
-      vy: 0,
-      size: 12,
-      color: theme.hazard,
-      alpha: 1,
-      life: 0.34,
-      maxLife: 0.34,
-      shape: 'ring',
-      rotation: 0,
-      vRot: 0,
-    });
+    this.spawnRing(cx, cy, theme.hazard, 12, 0.34);
 
     this.audio.playCrash();
 
@@ -1241,8 +1211,15 @@ export class NeonRunnerGame {
     });
   }
 
+  private pushParticle(pt: Particle): void {
+    if (this.particles.length >= NeonRunnerGame.MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - NeonRunnerGame.MAX_PARTICLES + 1);
+    }
+    this.particles.push(pt);
+  }
+
   private spawnRing(x: number, y: number, color: string, size = 12, life = 0.28): void {
-    this.particles.push({
+    this.pushParticle({
       x,
       y,
       vx: 0,
@@ -1365,17 +1342,19 @@ export class NeonRunnerGame {
     this.spawnBurst(fx + 20, fy - 10, colors.visor, 6, 'shard');
   }
 
-  private emitSlideLoopFx(): void {
+  private emitSlideLoopFx(dt: number): void {
     const skin = this.getEquippedSkin();
     const colors = resolveSkinColors(skin, this.getCurrentTheme());
-    const chance = 0.55 + skin.tier * 0.1;
-    if (Math.random() >= chance) return;
+    // Fixed particles-per-second rate so 30/60/120 FPS emit the same amount per second.
+    const rate = (32 + skin.tier * 6) * (skin.tier >= 3 ? 1.5 : 1);
+    this.slideFxAccumulator += dt * rate;
+    let emitted = 0;
 
-    const count = skin.tier >= 3 ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const useAlt = skin.tier >= 2 && (i === 1 || Math.random() < 0.45);
+    while (this.slideFxAccumulator >= 1) {
+      this.slideFxAccumulator -= 1;
+      const useAlt = skin.tier >= 2 && (emitted % 2 === 1 || Math.random() < 0.45);
       const shape: 'square' | 'shard' = skin.tier >= 1 && Math.random() < 0.65 ? 'shard' : 'square';
-      this.particles.push({
+      this.pushParticle({
         x: this.player.x + 4 + Math.random() * 14,
         y: this.player.y - 2 - Math.random() * (skin.tier >= 3 ? 12 : 4),
         vx: -this.speed * (0.45 + skin.tier * 0.06) - Math.random() * 90,
@@ -1389,6 +1368,7 @@ export class NeonRunnerGame {
         rotation: Math.random() * Math.PI,
         vRot: (Math.random() - 0.5) * 14,
       });
+      emitted += 1;
     }
   }
 
@@ -1403,7 +1383,7 @@ export class NeonRunnerGame {
       const angle = Math.random() * Math.PI * 2;
       const spd = shape === 'shard' ? 140 + Math.random() * 340 : 60 + Math.random() * 160;
       const maxLife = shape === 'shard' ? 0.38 + Math.random() * 0.32 : 0.22 + Math.random() * 0.18;
-      this.particles.push({
+      this.pushParticle({
         x,
         y,
         vx: Math.cos(angle) * spd,
@@ -1435,8 +1415,8 @@ export class NeonRunnerGame {
       }
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
-    if (this.particles.length > 200) {
-      this.particles.splice(0, this.particles.length - 200);
+    if (this.particles.length > NeonRunnerGame.MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - NeonRunnerGame.MAX_PARTICLES);
     }
   }
 
