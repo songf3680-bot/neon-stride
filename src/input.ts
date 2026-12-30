@@ -12,10 +12,14 @@ export interface InputCallbacks {
   onDownRelease: (reason: InputReleaseReason) => void;
   onPauseToggle: () => void;
   onQuickConfirm: () => void;
+  onDimensionSwitch?: () => void;
+  onGravityFlip?: () => void;
+  onHorizontalSwipe?: (dir: 'left' | 'right') => void;
   onSystemInterrupt?: () => void;
 }
 
 const SWIPE_THRESHOLD_PX = 22;
+const HORIZ_SWIPE_THRESHOLD_PX = 28;
 const TAP_MAX_MOVE_PX = 14;
 const JUMP_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
 const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
@@ -34,6 +38,7 @@ export class InputController {
   private startX = 0;
   private startY = 0;
   private swipedInGesture = false;
+  private lastHorizontalSwipeDir: 'left' | 'right' | null = null;
 
   constructor(target: HTMLElement, callbacks: InputCallbacks) {
     this.target = target;
@@ -109,6 +114,7 @@ export class InputController {
     this.touchActive = false;
     this.touchId = null;
     this.swipedInGesture = false;
+    this.lastHorizontalSwipeDir = null;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -153,6 +159,20 @@ export class InputController {
       if (wasEmpty) {
         this.callbacks.onDownPress('keyboard');
       }
+      return;
+    }
+
+    if (code === 'KeyQ' && !this.isInteractiveElement(e.target)) {
+      e.preventDefault();
+      if (e.repeat) return;
+      this.callbacks.onDimensionSwitch?.();
+      return;
+    }
+
+    if (code === 'KeyE' && !this.isInteractiveElement(e.target)) {
+      e.preventDefault();
+      if (e.repeat) return;
+      this.callbacks.onGravityFlip?.();
       return;
     }
 
@@ -212,6 +232,7 @@ export class InputController {
     this.startX = t.clientX;
     this.startY = t.clientY;
     this.swipedInGesture = false;
+    this.lastHorizontalSwipeDir = null;
   };
 
   private handleTouchMove = (e: TouchEvent): void => {
@@ -227,6 +248,7 @@ export class InputController {
 
     if (Math.abs(dy) >= SWIPE_THRESHOLD_PX && Math.abs(dy) >= Math.abs(dx) * 0.75) {
       this.swipedInGesture = true;
+      this.lastHorizontalSwipeDir = null;
       if (dy < 0) {
         if (this.touchDownHeld) {
           this.touchDownHeld = false;
@@ -240,6 +262,15 @@ export class InputController {
         this.callbacks.onDownPress('touch');
       }
       // Reset anchor so a continuous up->down or down->up flick registers without lifting.
+      this.anchorX = touch.clientX;
+      this.anchorY = touch.clientY;
+    } else if (Math.abs(dx) >= HORIZ_SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      const dir: 'left' | 'right' = dx > 0 ? 'right' : 'left';
+      this.swipedInGesture = true;
+      if (this.lastHorizontalSwipeDir !== dir) {
+        this.lastHorizontalSwipeDir = dir;
+        this.callbacks.onHorizontalSwipe?.(dir);
+      }
       this.anchorX = touch.clientX;
       this.anchorY = touch.clientY;
     }
@@ -267,6 +298,7 @@ export class InputController {
     this.touchActive = false;
     this.touchId = null;
     this.swipedInGesture = false;
+    this.lastHorizontalSwipeDir = null;
   };
 
   private handleTouchCancel = (e: TouchEvent): void => {
@@ -283,5 +315,6 @@ export class InputController {
     this.touchActive = false;
     this.touchId = null;
     this.swipedInGesture = false;
+    this.lastHorizontalSwipeDir = null;
   };
 }

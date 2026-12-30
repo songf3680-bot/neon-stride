@@ -63,6 +63,14 @@ const TOTAL_STEPS = PROGRESSION.length * 16; // 256 steps (16 bars)
 export class SynthAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private voiceEnabled: boolean;
+  private voiceManifest: Record<string, string> | null = null;
+  private voiceManifestPromise: Promise<void> | null = null;
+  private voiceBaseUrl = './voice/';
+  private voicePlayer: HTMLAudioElement | null = null;
+  private voiceSource: AudioBufferSourceNode | null = null;
+  private voiceBufferCache = new Map<string, AudioBuffer>();
+  private voiceRequestId = 0;
 
   // Master & bus graph:
   // pumpBus (pads/bass/arp) + drums/lead/action + delayWet + reverbWet
@@ -91,8 +99,256 @@ export class SynthAudio {
   private tabHidden = false;
   private lastKickTime = -10;
 
-  constructor(initialMuted = false) {
+  constructor(initialMuted = false, initialVoiceEnabled?: boolean) {
     this.muted = initialMuted;
+    if (typeof initialVoiceEnabled === 'boolean') {
+      this.voiceEnabled = initialVoiceEnabled;
+    } else {
+      let saved = true;
+      try {
+        const raw = typeof window !== 'undefined' ? window.localStorage?.getItem('neon_stride_voice_v1') : null;
+        if (raw === '0') saved = false;
+      } catch {
+        // Ignore storage restrictions
+      }
+      this.voiceEnabled = saved;
+    }
+    this.loadVoiceManifest();
+  }
+
+  private loadVoiceManifest(): void {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    const base =
+      (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+    this.voiceBaseUrl = `${base.endsWith('/') ? base : `${base}/`}voice/`;
+    this.voiceManifestPromise = fetch(`${this.voiceBaseUrl}manifest.json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { lines?: Record<string, string> } | null) => {
+        if (data && data.lines && typeof data.lines === 'object') {
+          this.voiceManifest = data.lines;
+        }
+      })
+      .catch(() => {
+        // Offline / missing static voice pack falls back to Web Speech API gracefully.
+      })
+      .finally(() => {
+        this.voiceManifestPromise = null;
+      });
+  }
+
+  public isVoiceEnabled(): boolean {
+    return this.voiceEnabled;
+  }
+
+  public setVoiceEnabled(enabled: boolean): void {
+    this.voiceEnabled = enabled;
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage?.setItem('neon_stride_voice_v1', enabled ? '1' : '0');
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+    if (!enabled) {
+      this.stopSpeech();
+    }
+  }
+
+  public toggleVoice(): boolean {
+    this.setVoiceEnabled(!this.voiceEnabled);
+    return this.voiceEnabled;
+  }
+
+  public stopSpeech(): void {
+    this.voiceRequestId += 1;
+    if (this.voiceSource) {
+      try {
+        this.voiceSource.stop();
+        this.voiceSource.disconnect();
+      } catch {
+        // Ignore already-stopped source errors.
+      }
+      this.voiceSource = null;
+    }
+    if (this.voicePlayer) {
+      try {
+        this.voicePlayer.pause();
+        this.voicePlayer.currentTime = 0;
+      } catch {
+        // Ignore media reset errors.
+      }
+    }
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore browser speech synthesis cancel errors.
+    }
+  }
+
+  private playVoiceViaElement(url: string, reqId: number, speaker: string, text: string, customLabel?: string): void {
+    if (typeof Audio === 'undefined') {
+      this.speakFallbackWebSpeech(speaker, text, customLabel);
+      return;
+    }
+    if (!this.voicePlayer) {
+      this.voicePlayer = new Audio();
+      this.voicePlayer.preload = 'auto';
+    }
+    const player = this.voicePlayer;
+    player.pause();
+    player.src = url;
+    player.volume = 0.96;
+    const playPromise = player.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (reqId !== this.voiceRequestId || this.muted || !this.voiceEnabled || this.tabHidden) {
+            player.pause();
+            player.currentTime = 0;
+          }
+        })
+        .catch(() => {
+          if (reqId === this.voiceRequestId && !this.muted && this.voiceEnabled && !this.tabHidden) {
+            this.speakFallbackWebSpeech(speaker, text, customLabel);
+          }
+        });
+    }
+  }
+
+  private isMirrorVoice(text: string, customLabel?: string): boolean {
+    return Boolean((customLabel && /MIRROR/i.test(customLabel)) || /^MIRROR-01\b/i.test(text.trim()));
+  }
+
+  private playResolvedVoice(reqId: number, speaker: string, text: string, customLabel?: string): void {
+    if (reqId !== this.voiceRequestId || this.muted || !this.voiceEnabled || this.tabHidden) return;
+    const lookupSpeaker = this.isMirrorVoice(text, customLabel) ? 'MIRROR-01' : speaker;
+    const mappedFile =
+      this.voiceManifest?.[`${lookupSpeaker}|${text}`] ??
+      this.voiceManifest?.[`${speaker}|${text}`] ??
+      null;
+
+    if (mappedFile) {
+      const url = `${this.voiceBaseUrl}${mappedFile}`;
+      // Prefer already-unlocked Web Audio context so mid-run dialogue never hits iOS Safari autoplay blocks.
+      if (this.ctx && this.ctx.state === 'running' && typeof fetch === 'function') {
+        const ctx = this.ctx;
+        const playBuf = (buf: AudioBuffer) => {
+          if (reqId !== this.voiceRequestId || this.muted || !this.voiceEnabled || this.tabHidden) return;
+          const src = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          src.buffer = buf;
+          gain.gain.setValueAtTime(1.0, ctx.currentTime);
+          src.connect(gain);
+          gain.connect(ctx.destination);
+          this.voiceSource = src;
+          src.onended = () => {
+            if (this.voiceSource === src) this.voiceSource = null;
+          };
+          src.start();
+        };
+        const cached = this.voiceBufferCache.get(url);
+        if (cached) {
+          playBuf(cached);
+          return;
+        }
+        void fetch(url)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.arrayBuffer();
+          })
+          .then((ab) => ctx.decodeAudioData(ab))
+          .then((buf) => {
+            if (this.voiceBufferCache.size >= 24) {
+              const oldestKey = this.voiceBufferCache.keys().next().value;
+              if (oldestKey !== undefined) this.voiceBufferCache.delete(oldestKey);
+            }
+            this.voiceBufferCache.set(url, buf);
+            playBuf(buf);
+          })
+          .catch(() => {
+            if (reqId === this.voiceRequestId && !this.muted && this.voiceEnabled && !this.tabHidden) {
+              this.playVoiceViaElement(url, reqId, speaker, text, customLabel);
+            }
+          });
+        return;
+      }
+
+      this.playVoiceViaElement(url, reqId, speaker, text, customLabel);
+      return;
+    }
+
+    this.speakFallbackWebSpeech(speaker, text, customLabel);
+  }
+
+  /**
+   * Plays pre-generated neural Chinese voice audio (Edge-TTS + ChatTTS hybrid pack)
+   * when available in public/voice/manifest.json; falls back to Web Speech API otherwise.
+   */
+  public speak(speaker: string, text: string, customLabel?: string): void {
+    if (this.muted || !this.voiceEnabled || this.tabHidden) return;
+    if (typeof window === 'undefined') return;
+
+    this.stopSpeech();
+    const reqId = this.voiceRequestId;
+
+    if (this.voiceManifest === null && this.voiceManifestPromise) {
+      void this.voiceManifestPromise.then(() => {
+        this.playResolvedVoice(reqId, speaker, text, customLabel);
+      });
+      return;
+    }
+
+    this.playResolvedVoice(reqId, speaker, text, customLabel);
+  }
+
+  private speakFallbackWebSpeech(speaker: string, text: string, customLabel?: string): void {
+    if (this.muted || !this.voiceEnabled || this.tabHidden) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      return;
+    }
+    const clean = text.replace(/\/\/|『|』|「|」|【|】/g, ' ').trim();
+    if (!clean) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = 'zh-CN';
+
+      const voices = synth.getVoices?.() ?? [];
+      const zhVoice =
+        voices.find((v) => /zh[-_]?CN/i.test(v.lang) && /Ting|Meijia|Xiaoxiao|Google|Natural|Enhanced/i.test(v.name)) ??
+        voices.find((v) => /zh[-_]?CN/i.test(v.lang)) ??
+        voices.find((v) => /^zh/i.test(v.lang));
+      if (zhVoice) utter.voice = zhVoice;
+
+      // Distinct voice timbre per character
+      const isMirror = this.isMirrorVoice(text, customLabel);
+      if (isMirror || speaker === 'SYSTEM') {
+        utter.pitch = 0.72;
+        utter.rate = 1.12;
+      } else if (speaker === 'ARCHITECT' || speaker === 'PUNISHMENT') {
+        utter.pitch = 0.8;
+        utter.rate = 1.04;
+      } else if (speaker === 'SUBJECT-00') {
+        utter.pitch = 1.14;
+        utter.rate = 1.04;
+      } else if (speaker === 'SUBJECT-02') {
+        utter.pitch = 1.26;
+        utter.rate = 1.16;
+      } else if (speaker === 'NARRATOR') {
+        utter.pitch = 0.94;
+        utter.rate = 1.02;
+      } else {
+        // SUBJECT-01 / protagonist
+        utter.pitch = 1.0;
+        utter.rate = 1.08;
+      }
+      utter.volume = 0.92;
+      synth.speak(utter);
+    } catch {
+      // Ignore synthesis errors on restricted devices.
+    }
   }
 
   public isMuted(): boolean {
@@ -102,6 +358,7 @@ export class SynthAudio {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.muted) {
+      this.stopSpeech();
       this.pauseBgmLoop();
       if (this.ctx && this.ctx.state === 'running') {
         void this.ctx.suspend();
@@ -118,6 +375,7 @@ export class SynthAudio {
   public toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.muted) {
+      this.stopSpeech();
       this.pauseBgmLoop();
       if (this.ctx && this.ctx.state === 'running') {
         void this.ctx.suspend();
@@ -251,6 +509,11 @@ export class SynthAudio {
     }
   }
 
+  private isContextRecoverable(ctx: AudioContext): boolean {
+    const state = ctx.state as string;
+    return state !== 'running' && state !== 'closed';
+  }
+
   public unlock(): void {
     if (this.muted || this.tabHidden) return;
     if (!this.ctx) {
@@ -261,14 +524,19 @@ export class SynthAudio {
       this.initAudioGraph(this.ctx);
       this.applyBgmMix(true);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().then(() => {
-        if (this.bgmWanted && !this.muted && !this.tabHidden) {
-          this.applyBgmMix(true);
-          this.resumeBgmLoop();
-        }
-      });
-    } else if (this.bgmWanted && !this.muted) {
+    if (this.isContextRecoverable(this.ctx)) {
+      void this.ctx
+        .resume()
+        .then(() => {
+          if (this.bgmWanted && !this.muted && !this.tabHidden) {
+            this.applyBgmMix(true);
+            this.resumeBgmLoop();
+          }
+        })
+        .catch(() => {
+          // Ignore resume failures outside a valid user gesture.
+        });
+    } else if (this.bgmWanted && !this.muted && this.bgmTimerId === null) {
       this.applyBgmMix(true);
       this.resumeBgmLoop();
     }
@@ -277,19 +545,25 @@ export class SynthAudio {
   public setTabHidden(hidden: boolean): void {
     this.tabHidden = hidden;
     if (hidden) {
+      this.stopSpeech();
       this.pauseBgmLoop();
       if (this.ctx && this.ctx.state === 'running') {
-        void this.ctx.suspend();
+        void this.ctx.suspend().catch(() => {});
       }
     } else if (!this.muted) {
-      if (this.ctx && this.ctx.state === 'suspended') {
-        void this.ctx.resume().then(() => {
-          if (this.bgmWanted && !this.muted && !this.tabHidden) {
-            this.applyBgmMix(true);
-            this.resumeBgmLoop();
-          }
-        });
-      } else if (this.bgmWanted) {
+      if (this.ctx && this.isContextRecoverable(this.ctx)) {
+        void this.ctx
+          .resume()
+          .then(() => {
+            if (this.bgmWanted && !this.muted && !this.tabHidden) {
+              this.applyBgmMix(true);
+              this.resumeBgmLoop();
+            }
+          })
+          .catch(() => {
+            // iOS may require next user gesture to finish resuming after interruption.
+          });
+      } else if (this.bgmWanted && this.bgmTimerId === null) {
         this.applyBgmMix(true);
         this.resumeBgmLoop();
       }
@@ -1045,6 +1319,115 @@ export class SynthAudio {
     gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.1);
+  }
+
+  public playDimensionShift(dim: 'real' | 'virtual'): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
+
+    // Spatial phase sweep + dual detuned harmonic ping
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc1.type = dim === 'virtual' ? 'sawtooth' : 'triangle';
+    osc2.type = 'sine';
+    const startFreq = dim === 'virtual' ? 320 : 620;
+    const endFreq = dim === 'virtual' ? 680 : 340;
+    osc1.frequency.setValueAtTime(startFreq, now);
+    osc1.frequency.exponentialRampToValueAtTime(endFreq, now + 0.14);
+    osc2.frequency.setValueAtTime(startFreq * 1.5, now);
+    osc2.frequency.exponentialRampToValueAtTime(endFreq * 1.5, now + 0.16);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(dim === 'virtual' ? 1400 : 1800, now);
+    filter.Q.setValueAtTime(2.4, now);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.19);
+    osc2.stop(now + 0.19);
+  }
+
+  public playDimensionBlocked(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(125, now + 0.09);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  public playGravityFlip(dir: 1 | -1): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
+
+    const osc = ctx.createOscillator();
+    const sub = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    sub.type = 'triangle';
+
+    // Inverted (-1) sweeps upward into weightlessness; normal (1) sweeps back down
+    const f0 = dir === -1 ? 210 : 540;
+    const f1 = dir === -1 ? 590 : 195;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f1, now + 0.22);
+    sub.frequency.setValueAtTime(f0 * 0.5, now);
+    sub.frequency.exponentialRampToValueAtTime(f1 * 0.5, now + 0.22);
+
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    osc.connect(gain);
+    sub.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    sub.start(now);
+    osc.stop(now + 0.25);
+    sub.stop(now + 0.25);
+  }
+
+  public playAchievement(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.masterCompressor ?? ctx.destination;
+    const chord = [587.33, 739.99, 880, 1174.66];
+    chord.forEach((freq, i) => {
+      const t0 = now + i * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.11, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t0);
+      osc.stop(t0 + 0.23);
+    });
   }
 
   public playUiClick(): void {

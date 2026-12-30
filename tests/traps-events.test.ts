@@ -604,6 +604,17 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
     seenPrologue: false,
     storyChoices: {},
     pendingStoryBuff: null,
+    clearedRiftLevels: [],
+    riftCompleted: false,
+    reducedMotion: false,
+    achievements: {
+      totalShifts: 0,
+      totalFlips: 0,
+      invertedMeters: 0,
+      bestPerfectShiftStreak: 0,
+      noHitRiftLevels: [],
+      unlocked: [],
+    },
   };
   store.setItem('neon_stride_save_v1', JSON.stringify(skinnedLegacy));
   const loadedSkinned = loadSaveData();
@@ -626,6 +637,10 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
   assert.equal(preSkinLegacy.seenPrologue, false);
   assert.deepEqual(preSkinLegacy.storyChoices, {});
   assert.equal(preSkinLegacy.pendingStoryBuff, null);
+  assert.deepEqual(preSkinLegacy.clearedRiftLevels, []);
+  assert.equal(preSkinLegacy.riftCompleted, false);
+  assert.equal(preSkinLegacy.reducedMotion, false);
+  assert.deepEqual(preSkinLegacy.achievements.unlocked, []);
 
   store.setItem('neon_stride_save_v1', '{not valid json');
   assert.deepEqual(loadSaveData(), {
@@ -641,6 +656,17 @@ test('legacy save compatibility: event state stays runtime-only and old saves lo
     seenPrologue: false,
     storyChoices: {},
     pendingStoryBuff: null,
+    clearedRiftLevels: [],
+    riftCompleted: false,
+    reducedMotion: false,
+    achievements: {
+      totalShifts: 0,
+      totalFlips: 0,
+      invertedMeters: 0,
+      bestPerfectShiftStreak: 0,
+      noHitRiftLevels: [],
+      unlocked: [],
+    },
   });
   store.clear();
 });

@@ -78,6 +78,54 @@ export function getPrologueCutscene(): CutsceneDef {
   return BUNDLE.scenes.prologue;
 }
 
+export function getRiftIntroCutscene(): CutsceneDef {
+  return (
+    BUNDLE.scenes.rift_intro ?? {
+      id: 'rift_intro',
+      title: '扩展章节 · 维度裂缝',
+      subtitle: '现实与虚拟开始互相侵蚀',
+      locationTag: '现实边缘 // 裂缝监测点 00',
+      beats: [
+        {
+          backdrop: 'real_office',
+          prop: 'hologram_terminal',
+          leftActor: 'protagonist_human',
+          leftPose: 'shock',
+          rightActor: null,
+          rightPose: 'idle',
+          speaker: 'SUBJECT-01',
+          text: '窗外雨滴停在半空……现实世界的天空里，竟然浮现出了红色系统代码？',
+          effect: 'glitch',
+        },
+      ],
+    }
+  );
+}
+
+export function getRiftClearCutscene(levelId: number): CutsceneDef {
+  const key = `rift_${levelId}_clear`;
+  const authored = BUNDLE.scenes[key];
+  if (authored) return authored;
+  return {
+    id: key,
+    title: `维度裂缝 · 第 ${levelId} 关`,
+    subtitle: '节点同步完成',
+    locationTag: `裂缝节点 0${levelId} // 双世界交叠区`,
+    beats: [
+      {
+        backdrop: 'root_core',
+        prop: 'hologram_terminal',
+        leftActor: 'protagonist_cyber',
+        leftPose: 'confront',
+        rightActor: 'architect',
+        rightPose: 'idle',
+        speaker: 'SYSTEM',
+        text: `裂缝节点 0${levelId} 已突破，双维度边界进一步崩解。`,
+      },
+    ],
+  };
+}
+
 export function getLevelClearCutscene(levelId: number): CutsceneDef {
   const key = `level_${levelId}_clear`;
   const authored = BUNDLE.scenes[key];

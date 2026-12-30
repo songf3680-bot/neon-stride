@@ -1,10 +1,15 @@
 import './style.css';
+import { ACHIEVEMENTS, getAchievementProgressValue } from './achievements.ts';
 import {
   CAMPAIGN_LEVELS,
+  getNextUnlockedRiftLevelId,
   getNextUnlockedStoryLevelId,
+  getRiftLevelById,
   getStoryLevelById,
+  isRiftLevelUnlocked,
   isStoryLevelUnlocked,
   LEVEL_MUTATORS,
+  RIFT_CAMPAIGN_LEVELS,
   STORY_ENDINGS,
   type StoryLine,
 } from './campaign.ts';
@@ -12,6 +17,8 @@ import {
   CutscenePlayer,
   getLevelClearCutscene,
   getPrologueCutscene,
+  getRiftClearCutscene,
+  getRiftIntroCutscene,
   STORY_BUFF_META,
   type CutsceneDef,
 } from './cutscene.ts';
@@ -42,12 +49,25 @@ const hudStoryBox = byId<HTMLDivElement>('hud-story-box');
 const hudStoryLabel = byId<HTMLSpanElement>('hud-story-label');
 const hudStoryPct = byId<HTMLSpanElement>('hud-story-pct');
 const hudStoryFill = byId<HTMLDivElement>('hud-story-fill');
+const hudRiftBox = byId<HTMLDivElement>('hud-rift-box');
+const hudDimLabel = byId<HTMLSpanElement>('hud-dim-label');
+const hudGravLabel = byId<HTMLSpanElement>('hud-grav-label');
+const hudDimFill = byId<HTMLDivElement>('hud-dim-fill');
+const mobileSkillDock = byId<HTMLDivElement>('mobile-skill-dock');
+const storyCommBar = byId<HTMLDivElement>('story-comm-bar');
+const storyCommSpeaker = byId<HTMLSpanElement>('story-comm-speaker');
+const storyCommText = byId<HTMLSpanElement>('story-comm-text');
+const btnSkillDim = byId<HTMLButtonElement>('btn-skill-dim');
+const btnSkillGrav = byId<HTMLButtonElement>('btn-skill-grav');
+const ringDimProgress = document.getElementById('ring-dim-progress') as SVGCircleElement | null;
+const ringGravProgress = document.getElementById('ring-grav-progress') as SVGCircleElement | null;
 const milestoneToast = byId<HTMLDivElement>('milestone-toast');
 
 const screenTitle = byId<HTMLElement>('screen-title');
 const screenCampaign = byId<HTMLElement>('screen-campaign');
 const screenBrief = byId<HTMLElement>('screen-brief');
 const screenShop = byId<HTMLElement>('screen-shop');
+const screenAchievements = byId<HTMLElement>('screen-achievements');
 const screenPause = byId<HTMLElement>('screen-pause');
 const screenGameOver = byId<HTMLElement>('screen-gameover');
 
@@ -58,15 +78,25 @@ const titleBest = byId<HTMLElement>('title-best');
 const titleTotalEnergy = byId<HTMLElement>('title-total-energy');
 const btnStart = byId<HTMLButtonElement>('btn-start');
 const btnEndless = byId<HTMLButtonElement>('btn-endless');
+const btnRiftEndless = byId<HTMLButtonElement>('btn-rift-endless');
+const btnAchievements = byId<HTMLButtonElement>('btn-achievements');
 const btnShop = byId<HTMLButtonElement>('btn-shop');
 const shopBadge = byId<HTMLSpanElement>('shop-badge');
 const btnTitleMute = byId<HTMLButtonElement>('btn-title-mute');
+const btnVoiceToggle = byId<HTMLButtonElement>('btn-voice-toggle');
+const btnReducedMotion = byId<HTMLButtonElement>('btn-reduced-motion');
 
 const campaignProgress = byId<HTMLElement>('campaign-progress');
 const campaignGrid = byId<HTMLDivElement>('campaign-grid');
+const tabCampaignMain = byId<HTMLButtonElement>('tab-campaign-main');
+const tabCampaignRift = byId<HTMLButtonElement>('tab-campaign-rift');
 const btnCampaignContinue = byId<HTMLButtonElement>('btn-campaign-continue');
 const btnCampaignPrologue = byId<HTMLButtonElement>('btn-campaign-prologue');
 const btnCampaignBack = byId<HTMLButtonElement>('btn-campaign-back');
+
+const achievementsCount = byId<HTMLElement>('achievements-count');
+const achievementsGrid = byId<HTMLDivElement>('achievements-grid');
+const btnAchievementsBack = byId<HTMLButtonElement>('btn-achievements-back');
 
 const briefAct = byId<HTMLElement>('brief-act');
 const briefTitle = byId<HTMLElement>('brief-title');
@@ -113,14 +143,21 @@ const btnCinemaSkip = byId<HTMLButtonElement>('btn-cinema-skip');
 
 let shopOpen = false;
 let campaignOpen = false;
+let achievementsOpen = false;
+let campaignTab: 'main' | 'rift' = 'main';
 let briefLevelId: number | null = null;
+let briefMode: 'story' | 'rift' = 'story';
+let seenRiftIntroInSession = false;
 let lastSummary: RunSummary | null = null;
 let shopFeedbackTimer: number | null = null;
 let cinemaOnDone: (() => void) | null = null;
 let cinemaRenderedChoicesBeatIdx = -1;
+let lastSpokenCommKey = '';
+const SKILL_RING_CIRCUMFERENCE = 2 * Math.PI * 19;
 
 const cutscene = new CutscenePlayer({
   onComplete: () => {
+    game.audio.stopSpeech();
     screenCinema.classList.add('hidden');
     cinemaChoices.classList.add('hidden');
     cinemaChoices.textContent = '';
@@ -133,9 +170,10 @@ const cutscene = new CutscenePlayer({
     game.audio.playMilestone();
     game.recordStoryChoice(choiceId, alignment, buff);
   },
-  onBeatChange: () => {
+  onBeatChange: (beat) => {
     cinemaRenderedChoicesBeatIdx = -1;
     game.audio.playUiClick();
+    game.audio.speak(beat.speaker, beat.text, beat.speakerLabel);
     syncCinemaUI();
   },
 });
@@ -244,6 +282,19 @@ function startCinema(scene: CutsceneDef, onDone: () => void): void {
 }
 
 function launchStoryLevelWithPrologue(levelId: number): void {
+  if (briefMode === 'rift') {
+    if (levelId === 1 && game.save.clearedRiftLevels.length === 0 && !seenRiftIntroInSession) {
+      seenRiftIntroInSession = true;
+      briefLevelId = null;
+      campaignOpen = false;
+      startCinema(getRiftIntroCutscene(), () => {
+        game.startRiftLevel(1);
+      });
+      return;
+    }
+    game.startRiftLevel(levelId);
+    return;
+  }
   if (levelId === 1 && !game.save.seenPrologue) {
     briefLevelId = null;
     campaignOpen = false;
@@ -257,7 +308,7 @@ function launchStoryLevelWithPrologue(levelId: number): void {
 }
 
 function isTitleModalOpen(): boolean {
-  return shopOpen || campaignOpen || briefLevelId !== null;
+  return shopOpen || campaignOpen || achievementsOpen || briefLevelId !== null;
 }
 
 function renderTerminalLines(container: HTMLElement, lines: readonly StoryLine[]): void {
@@ -429,13 +480,160 @@ function syncTitleOverlays(): void {
   const inTitle = game.state === 'TITLE';
   screenShop.classList.toggle('hidden', !inTitle || !shopOpen);
   screenCampaign.classList.toggle('hidden', !inTitle || !campaignOpen);
+  screenAchievements.classList.toggle('hidden', !inTitle || !achievementsOpen);
   screenBrief.classList.toggle('hidden', !inTitle || briefLevelId === null);
   screenTitle.classList.toggle('hidden', !inTitle || isTitleModalOpen());
 }
 
+function renderAchievementsGrid(save: SaveData): void {
+  const unlockedSet = new Set(save.achievements.unlocked);
+  achievementsCount.textContent = `${unlockedSet.size}/${ACHIEVEMENTS.length}`;
+  achievementsGrid.textContent = '';
+
+  for (const def of ACHIEVEMENTS) {
+    const unlocked = unlockedSet.has(def.id);
+    const val = getAchievementProgressValue(def, save.achievements);
+    const pct = Math.min(100, Math.round((val / def.target) * 100));
+
+    const card = document.createElement('div');
+    card.className = `achievement-card${unlocked ? ' unlocked' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'achievement-head';
+    const title = document.createElement('span');
+    title.textContent = unlocked ? `★ ${def.title}` : def.title;
+    const prog = document.createElement('span');
+    prog.textContent = unlocked ? '已解锁' : `${val}/${def.target}${def.unit}`;
+    head.append(title, prog);
+
+    const desc = document.createElement('span');
+    desc.className = 'achievement-desc';
+    desc.textContent = def.desc;
+
+    const bar = document.createElement('div');
+    bar.className = 'achievement-bar';
+    const fill = document.createElement('div');
+    fill.className = 'achievement-bar-fill';
+    fill.style.width = `${pct}%`;
+    bar.append(fill);
+
+    card.append(head, desc, bar);
+    achievementsGrid.append(card);
+  }
+}
+
+function openAchievements(): void {
+  if (game.state !== 'TITLE') return;
+  game.audio.unlock();
+  game.audio.playUiClick();
+  shopOpen = false;
+  campaignOpen = false;
+  briefLevelId = null;
+  achievementsOpen = true;
+  renderAchievementsGrid(game.save);
+  syncTitleOverlays();
+  screenAchievements.scrollTop = 0;
+}
+
+function closeAchievements(): void {
+  if (!achievementsOpen) return;
+  game.audio.playUiClick();
+  achievementsOpen = false;
+  syncTitleOverlays();
+  screenTitle.scrollTop = 0;
+}
+
 function renderCampaignGrid(save: SaveData): void {
-  campaignProgress.textContent = `${save.clearedStoryLevels.length}/${CAMPAIGN_LEVELS.length}`;
+  tabCampaignMain.classList.toggle('active', campaignTab === 'main');
+  tabCampaignMain.setAttribute('aria-selected', String(campaignTab === 'main'));
+  tabCampaignRift.classList.toggle('active', campaignTab === 'rift');
+  tabCampaignRift.setAttribute('aria-selected', String(campaignTab === 'rift'));
+
   campaignGrid.textContent = '';
+
+  if (campaignTab === 'rift') {
+    campaignProgress.textContent = `${save.clearedRiftLevels.length}/${RIFT_CAMPAIGN_LEVELS.length}`;
+    const nextRiftId = getNextUnlockedRiftLevelId(save.clearedRiftLevels);
+    btnCampaignContinue.textContent = save.riftCompleted
+      ? '重温裂缝 · 第 5 关'
+      : `继续裂缝第 ${nextRiftId} 关`;
+    btnCampaignPrologue.textContent = '重看裂缝序章';
+
+    for (const level of RIFT_CAMPAIGN_LEVELS) {
+      const cleared = save.clearedRiftLevels.includes(level.id);
+      const unlocked = isRiftLevelUnlocked(level.id, save.clearedRiftLevels);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'level-card';
+      card.dataset.levelId = `rift-${level.id}`;
+      if (cleared) card.classList.add('cleared');
+      if (level.id === nextRiftId && !cleared) card.classList.add('current');
+      if (!unlocked) card.classList.add('level-locked');
+      card.disabled = !unlocked;
+
+      const body = document.createElement('div');
+      body.className = unlocked ? 'level-card-body' : 'level-card-body level-card-blurred';
+
+      const top = document.createElement('div');
+      top.className = 'level-card-top';
+      const actSpan = document.createElement('span');
+      actSpan.textContent = `RIFT.${level.id}`;
+      const stateSpan = document.createElement('span');
+      stateSpan.textContent = cleared ? '已突破 ✓' : unlocked ? `LV.${level.tierIndex + 1}` : '???';
+      top.append(actSpan, stateSpan);
+
+      const title = document.createElement('span');
+      title.className = 'level-card-title';
+      title.textContent = unlocked ? level.title : '裂缝已封锁';
+
+      const mod = document.createElement('span');
+      mod.className = 'level-card-mutator';
+      mod.style.setProperty('--mutator-color', level.enableGravity && level.enableDimension ? '#ff2a5f' : level.enableGravity ? '#d473ff' : '#00f0ff');
+      mod.textContent = unlocked
+        ? level.enableDimension && level.enableGravity
+          ? '◆ 双维度 × 重力反转'
+          : level.enableGravity
+            ? '◆ 重力反转'
+            : '◆ 双维度切换'
+        : '◆ 未知维度';
+
+      const sub = document.createElement('span');
+      sub.className = 'level-card-sub';
+      sub.textContent = unlocked ? level.subtitle : '通关前置裂缝节点以解锁';
+
+      const foot = document.createElement('span');
+      foot.className = 'level-card-foot';
+      foot.textContent = unlocked
+        ? cleared
+          ? `复通 +${Math.max(10, Math.round(level.rewardEnergy * 0.25))} ⚡`
+          : `首通 +${level.rewardEnergy} ⚡`
+        : '⚡ ???';
+
+      body.append(top, title, mod, sub, foot);
+      card.append(body);
+
+      if (!unlocked) {
+        const mosaic = document.createElement('div');
+        mosaic.className = 'level-mosaic-overlay';
+        mosaic.setAttribute('aria-hidden', 'true');
+        const q = document.createElement('span');
+        q.className = 'level-mosaic-question';
+        q.textContent = '?';
+        const cap = document.createElement('span');
+        cap.className = 'level-mosaic-caption';
+        cap.textContent = `RIFT.${level.id} // 未解锁`;
+        mosaic.append(q, cap);
+        card.append(mosaic);
+      }
+
+      card.addEventListener('click', () => openRiftBriefing(level.id));
+      campaignGrid.append(card);
+    }
+    return;
+  }
+
+  campaignProgress.textContent = `${save.clearedStoryLevels.length}/${CAMPAIGN_LEVELS.length}`;
+  btnCampaignPrologue.textContent = '重看序章';
   const nextId = getNextUnlockedStoryLevelId(save.clearedStoryLevels);
   btnCampaignContinue.textContent = save.campaignCompleted
     ? '重温终章 · 第 12 关'
@@ -535,6 +733,8 @@ function openBriefing(levelId: number): void {
   game.audio.playUiClick();
   shopOpen = false;
   campaignOpen = false;
+  achievementsOpen = false;
+  briefMode = 'story';
   briefLevelId = level.id;
   const mutator = LEVEL_MUTATORS[level.mutator];
   briefAct.textContent = `${level.actTitle} · 第 ${level.id}/${CAMPAIGN_LEVELS.length} 关`;
@@ -542,6 +742,25 @@ function openBriefing(levelId: number): void {
   briefSubtitle.textContent = `◆ 关卡协议「${mutator.name}」：${mutator.desc} · 首通 +${level.rewardEnergy} ⚡`;
   renderTerminalLines(briefLines, level.intro);
   btnBriefGo.textContent = level.id === CAMPAIGN_LEVELS.length ? '启动终极反杀' : '开始突破';
+  syncTitleOverlays();
+  screenBrief.scrollTop = 0;
+}
+
+function openRiftBriefing(levelId: number): void {
+  const level = getRiftLevelById(levelId);
+  if (!level) return;
+  game.audio.unlock();
+  game.audio.playUiClick();
+  shopOpen = false;
+  campaignOpen = false;
+  achievementsOpen = false;
+  briefMode = 'rift';
+  briefLevelId = level.id;
+  briefAct.textContent = `v1.6 维度裂缝 · 第 ${level.id}/${RIFT_CAMPAIGN_LEVELS.length} 关`;
+  briefTitle.textContent = level.title;
+  briefSubtitle.textContent = `${level.subtitle} · 首通 +${level.rewardEnergy} ⚡`;
+  renderTerminalLines(briefLines, level.intro);
+  btnBriefGo.textContent = '进入维度裂缝';
   syncTitleOverlays();
   screenBrief.scrollTop = 0;
 }
@@ -606,6 +825,10 @@ function updateSaveUI(save: SaveData): void {
   titleTotalEnergy.textContent = String(save.totalEnergy);
   hudBest.textContent = formatScore(save.bestScore);
   btnTitleMute.textContent = save.muted ? '音效：关' : '音效：开';
+  btnVoiceToggle.textContent = game.audio.isVoiceEnabled() ? '配音：开' : '配音：关';
+  btnReducedMotion.textContent = save.reducedMotion ? '动效：减' : '动效：全';
+  btnAchievements.textContent = `成就 ${save.achievements.unlocked.length}/${ACHIEVEMENTS.length}`;
+  btnRiftEndless.classList.toggle('hidden', !save.riftCompleted);
   btnHudMute.textContent = save.muted ? '🔇' : '🔊';
   btnHudMute.setAttribute('aria-pressed', String(save.muted));
   shopBadge.classList.toggle('hidden', !game.hasAffordableSkin());
@@ -618,8 +841,8 @@ function updateSaveUI(save: SaveData): void {
     btnEndless.classList.toggle('btn-punish', endingDef.id === 'revenge');
     btnEndless.classList.toggle('btn-liberated', endingDef.id === 'redemption');
   } else {
-    titleBadge.textContent = 'PROTOCOL: REVERSE // 逆向测试';
-    titleTagline.textContent = '意识被困测试沙盒 · 闯过 12 关突破防火墙，揭开真相';
+    titleBadge.textContent = 'NEON STRIDE v1.6 // 维度裂缝';
+    titleTagline.textContent = '双维度切换 × 重力反转 · 突破 12 关主线与 5 关「维度裂缝」';
     btnEndless.textContent = '无尽模式';
     btnEndless.classList.remove('btn-punish', 'btn-liberated');
   }
@@ -629,6 +852,9 @@ function updateSaveUI(save: SaveData): void {
   }
   if (campaignOpen) {
     renderCampaignGrid(save);
+  }
+  if (achievementsOpen) {
+    renderAchievementsGrid(save);
   }
 }
 
@@ -691,6 +917,7 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
   if (state !== 'TITLE') {
     shopOpen = false;
     campaignOpen = false;
+    achievementsOpen = false;
     briefLevelId = null;
     clearShopFeedback();
   }
@@ -698,9 +925,14 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
   screenPause.classList.toggle('hidden', state !== 'PAUSED');
 
   const isStoryClearCinema = Boolean(
-    state === 'GAME_OVER' && summary && summary.mode === 'story' && summary.storyCleared && summary.storyLevelId,
+    state === 'GAME_OVER' &&
+      summary &&
+      ((summary.mode === 'story' && summary.storyCleared && summary.storyLevelId) ||
+        (summary.mode === 'rift' && summary.riftCleared && summary.riftLevelId)),
   );
-  const isCrashRagdoll = Boolean(state === 'GAME_OVER' && (!summary || !summary.storyCleared));
+  const isCrashRagdoll = Boolean(
+    state === 'GAME_OVER' && (!summary || (!summary.storyCleared && !summary.riftCleared)),
+  );
 
   if (state !== 'GAME_OVER') {
     screenGameOver.classList.add('hidden');
@@ -721,6 +953,15 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
   }
 
   hud.classList.toggle('hidden', state === 'TITLE' || isStoryClearCinema);
+  if (state !== 'PLAYING') {
+    mobileSkillDock.classList.add('hidden');
+    storyCommBar.classList.add('hidden');
+    if (state !== 'PAUSED') {
+      lastSpokenCommKey = '';
+    }
+  } else if (previousScreenState !== 'PAUSED' || game.runTime === 0) {
+    lastSpokenCommKey = '';
+  }
 
   // Clear stale milestone banners when returning to menu, dying, or starting a fresh run.
   if (state === 'TITLE' || state === 'GAME_OVER' || (state === 'PLAYING' && previousScreenState !== 'PAUSED')) {
@@ -747,7 +988,27 @@ function syncScreens(state: GameState, summary?: RunSummary): void {
     updateGameOverSkinHint(summary);
 
     const storyLevel = summary.storyLevelId ? getStoryLevelById(summary.storyLevelId) : undefined;
-    if (summary.mode === 'story' && summary.storyCleared && storyLevel) {
+    const riftLevel = summary.riftLevelId ? getRiftLevelById(summary.riftLevelId) : undefined;
+    if (summary.mode === 'rift' && summary.riftCleared && riftLevel) {
+      const isFinalRift = riftLevel.id === RIFT_CAMPAIGN_LEVELS.length;
+      goHeading.textContent = isFinalRift
+        ? '维度裂缝 · 全部突破'
+        : `裂缝第 ${riftLevel.id} 关 · 突破成功${summary.riftNoHit ? '（无伤）' : ''}`;
+      renderTerminalLines(goStoryLog, riftLevel.outro);
+      goStoryLog.classList.remove('hidden');
+      goEndingChoices.classList.add('hidden');
+      btnNextStory.classList.remove('hidden');
+      btnNextStory.textContent = isFinalRift ? '进入裂缝无尽模式' : `下一关 · 裂缝第 ${riftLevel.id + 1} 关`;
+      btnRestart.textContent = '重玩本关';
+      goRestartHint.classList.add('hidden');
+
+      startCinema(getRiftClearCutscene(riftLevel.id), () => {
+        if (game.state === 'GAME_OVER') {
+          screenGameOver.classList.remove('hidden');
+          screenGameOver.scrollTop = 0;
+        }
+      });
+    } else if (summary.mode === 'story' && summary.storyCleared && storyLevel) {
       const isFinal = storyLevel.id === CAMPAIGN_LEVELS.length;
       goHeading.textContent = isFinal ? 'ROOT CORE // 最终抉择' : `第 ${storyLevel.id} 关 · 突破成功`;
       renderTerminalLines(goStoryLog, storyLevel.outro);
@@ -802,10 +1063,35 @@ const game = new NeonRunnerGame({
     storyProgress,
     punishmentLoop,
     liberatedLoop,
+    riftLevelId,
+    dimension,
+    dimensionCooldown,
+    dimensionCooldownMax,
+    gravityDir,
+    gravityCooldown,
+    gravityCooldownMax,
+    canDimensionSwitch,
+    canGravityFlip,
   }) => {
     hudScore.textContent = formatScore(score);
-    hudTier.textContent = punishmentLoop ? '惩罚循环' : liberatedLoop ? '自由极速' : difficultyTag;
-    hudTier.style.color = punishmentLoop ? '#ff4d79' : liberatedLoop ? '#7df9ff' : difficultyColor;
+    hudTier.textContent =
+      mode === 'rift_endless'
+        ? '裂缝无尽'
+        : punishmentLoop
+          ? '惩罚循环'
+          : liberatedLoop
+            ? '自由极速'
+            : difficultyTag;
+    hudTier.style.color =
+      mode === 'rift_endless'
+        ? dimension === 'virtual'
+          ? '#ff2a5f'
+          : '#00f0ff'
+        : punishmentLoop
+          ? '#ff4d79'
+          : liberatedLoop
+            ? '#7df9ff'
+            : difficultyColor;
     hudEnergy.textContent = String(energy);
     hudBest.textContent = formatScore(bestScore);
 
@@ -815,8 +1101,47 @@ const game = new NeonRunnerGame({
       hudStoryLabel.textContent = `CH.${storyLevelId}/${CAMPAIGN_LEVELS.length}`;
       hudStoryPct.textContent = `${pct}%`;
       hudStoryFill.style.width = `${pct}%`;
+    } else if (mode === 'rift' && riftLevelId !== null) {
+      hudStoryBox.classList.remove('hidden');
+      const pct = Math.min(100, Math.round(storyProgress * 100));
+      hudStoryLabel.textContent = `RIFT.${riftLevelId}/${RIFT_CAMPAIGN_LEVELS.length}`;
+      hudStoryPct.textContent = `${pct}%`;
+      hudStoryFill.style.width = `${pct}%`;
     } else {
       hudStoryBox.classList.add('hidden');
+    }
+
+    const showRiftHud = canDimensionSwitch || canGravityFlip;
+    hudRiftBox.classList.toggle('hidden', !showRiftHud);
+    hudRiftBox.classList.toggle('virtual', dimension === 'virtual');
+    if (showRiftHud) {
+      hudDimLabel.textContent = canDimensionSwitch
+        ? dimension === 'virtual'
+          ? '虚拟维度(红)'
+          : '现实维度(青)'
+        : '引力通道';
+      hudGravLabel.textContent = canGravityFlip ? (gravityDir === -1 ? '倒置重力' : '正常重力') : 'Q 切维';
+      const cdRatio = canDimensionSwitch
+        ? 1 - Math.min(1, dimensionCooldown / Math.max(0.01, dimensionCooldownMax))
+        : 1 - Math.min(1, gravityCooldown / Math.max(0.01, gravityCooldownMax));
+      hudDimFill.style.width = `${Math.round(cdRatio * 100)}%`;
+    }
+
+    const dockVisible = game.state === 'PLAYING' && showRiftHud && !cutscene.isActive();
+    mobileSkillDock.classList.toggle('hidden', !dockVisible);
+    btnSkillDim.classList.toggle('hidden', !canDimensionSwitch);
+    btnSkillGrav.classList.toggle('hidden', !canGravityFlip);
+    btnSkillDim.classList.toggle('virtual', dimension === 'virtual');
+    btnSkillDim.classList.toggle('cooling', dimensionCooldown > 0);
+    btnSkillGrav.classList.toggle('inverted', gravityDir === -1);
+    btnSkillGrav.classList.toggle('cooling', gravityCooldown > 0);
+    if (ringDimProgress) {
+      const dimFrac = Math.min(1, dimensionCooldown / Math.max(0.01, dimensionCooldownMax));
+      ringDimProgress.style.strokeDashoffset = String(SKILL_RING_CIRCUMFERENCE * dimFrac);
+    }
+    if (ringGravProgress) {
+      const gravFrac = Math.min(1, gravityCooldown / Math.max(0.01, gravityCooldownMax));
+      ringGravProgress.style.strokeDashoffset = String(SKILL_RING_CIRCUMFERENCE * gravFrac);
     }
 
     const isExpiring = shieldActive && shieldTimer <= PHYSICS.SHIELD_WARN_TIME;
@@ -865,18 +1190,19 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Unlock menu ambient BGM on the very first user gesture (satisfies browser autoplay policy).
+// Unlock / recover AudioContext on user gestures (also recovers iOS 'interrupted' state after phone/Siri return).
 const unlockMenuAudio = (): void => {
   game.audio.unlock();
 };
-window.addEventListener('pointerdown', unlockMenuAudio, { once: true });
-window.addEventListener('touchstart', unlockMenuAudio, { once: true, passive: true });
-window.addEventListener('keydown', unlockMenuAudio, { once: true });
+window.addEventListener('pointerdown', unlockMenuAudio);
+window.addEventListener('touchstart', unlockMenuAudio, { passive: true });
+window.addEventListener('keydown', unlockMenuAudio);
 
 // Unified keyboard & mobile swipe controller
 const input = new InputController(appRoot, {
   onJumpPress: (source) => {
     if (cutscene.isActive()) {
+      if (source === 'touch') return;
       cutscene.advance();
       syncCinemaUI();
       return;
@@ -905,6 +1231,10 @@ const input = new InputController(appRoot, {
       closeBriefing();
       return;
     }
+    if (achievementsOpen) {
+      closeAchievements();
+      return;
+    }
     if (campaignOpen) {
       closeCampaign();
       return;
@@ -914,6 +1244,14 @@ const input = new InputController(appRoot, {
       return;
     }
     game.togglePause();
+  },
+  onDimensionSwitch: () => {
+    if (cutscene.isActive() || isTitleModalOpen()) return;
+    game.onDimensionSwitch();
+  },
+  onGravityFlip: () => {
+    if (cutscene.isActive() || isTitleModalOpen()) return;
+    game.onGravityFlip();
   },
   onQuickConfirm: () => {
     if (cutscene.isActive()) {
@@ -927,7 +1265,17 @@ const input = new InputController(appRoot, {
       return;
     }
     if (isTitleModalOpen()) return;
+    if (game.state === 'PLAYING') {
+      game.onMobileTapSkill();
+      return;
+    }
     game.onQuickConfirm();
+  },
+  onHorizontalSwipe: () => {
+    if (cutscene.isActive() || isTitleModalOpen()) return;
+    if (game.state === 'PLAYING') {
+      game.onMobileHorizontalSkill();
+    }
   },
   onSystemInterrupt: () => {
     if (game.state === 'PLAYING') {
@@ -964,16 +1312,69 @@ btnCinemaSkip.addEventListener('click', (e) => {
   cutscene.skip();
 });
 
+// Mobile multi-touch skill buttons (stopPropagation prevents interfering with primary swipe finger)
+const bindSkillButton = (btn: HTMLButtonElement, action: () => void): void => {
+  btn.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    },
+    { passive: false },
+  );
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    action();
+    btn.blur();
+  });
+};
+bindSkillButton(btnSkillDim, () => game.onDimensionSwitch());
+bindSkillButton(btnSkillGrav, () => game.onGravityFlip());
+
 // Menu & HUD buttons
 btnStart.addEventListener('click', () => openCampaign());
 btnEndless.addEventListener('click', () => game.startRun());
+btnRiftEndless.addEventListener('click', () => game.startRiftEndless());
+btnAchievements.addEventListener('click', () => openAchievements());
+btnAchievementsBack.addEventListener('click', () => closeAchievements());
+btnReducedMotion.addEventListener('click', (e) => {
+  game.toggleReducedMotion();
+  if (e.detail > 0) btnReducedMotion.blur();
+});
+btnVoiceToggle.addEventListener('click', (e) => {
+  const on = game.audio.toggleVoice();
+  btnVoiceToggle.textContent = on ? '配音：开' : '配音：关';
+  if (on) {
+    game.audio.speak('SYSTEM', '语音播报已开启');
+  }
+  if (e.detail > 0) btnVoiceToggle.blur();
+});
 btnShop.addEventListener('click', () => openShop());
 btnShopBack.addEventListener('click', () => closeShop());
+tabCampaignMain.addEventListener('click', () => {
+  campaignTab = 'main';
+  renderCampaignGrid(game.save);
+});
+tabCampaignRift.addEventListener('click', () => {
+  campaignTab = 'rift';
+  renderCampaignGrid(game.save);
+});
 btnCampaignContinue.addEventListener('click', () => {
-  openBriefing(getNextUnlockedStoryLevelId(game.save.clearedStoryLevels));
+  if (campaignTab === 'rift') {
+    openRiftBriefing(getNextUnlockedRiftLevelId(game.save.clearedRiftLevels));
+  } else {
+    openBriefing(getNextUnlockedStoryLevelId(game.save.clearedStoryLevels));
+  }
 });
 btnCampaignPrologue.addEventListener('click', () => {
   campaignOpen = false;
+  if (campaignTab === 'rift') {
+    startCinema(getRiftIntroCutscene(), () => {
+      openCampaign();
+    });
+    return;
+  }
   startCinema(getPrologueCutscene(), () => {
     game.markPrologueSeen();
     openCampaign();
@@ -989,6 +1390,17 @@ btnBriefBack.addEventListener('click', () => closeBriefing());
 btnEndingRevenge.addEventListener('click', () => applyEndingChoice('revenge'));
 btnEndingRedemption.addEventListener('click', () => applyEndingChoice('redemption'));
 btnNextStory.addEventListener('click', () => {
+  if (lastSummary?.mode === 'rift' && lastSummary.riftLevelId) {
+    const rid = lastSummary.riftLevelId;
+    if (rid < RIFT_CAMPAIGN_LEVELS.length) {
+      game.goToTitle();
+      campaignTab = 'rift';
+      openRiftBriefing(rid + 1);
+    } else {
+      game.startRiftEndless();
+    }
+    return;
+  }
   const id = lastSummary?.storyLevelId;
   if (id && id < CAMPAIGN_LEVELS.length) {
     game.goToTitle();
@@ -1016,6 +1428,44 @@ btnPauseMenu.addEventListener('click', () => game.goToTitle());
 btnRestart.addEventListener('click', () => game.restartCurrentMode());
 btnGameOverMenu.addEventListener('click', () => game.goToTitle());
 
+function syncStoryCommDOM(): void {
+  const comm = game.activeStoryComm;
+  if (game.state !== 'PLAYING' || cutscene.isActive() || !comm || comm.timer <= 0) {
+    storyCommBar.classList.add('hidden');
+    return;
+  }
+
+  const key = `${comm.speaker}|${comm.text}`;
+  if (key !== lastSpokenCommKey) {
+    lastSpokenCommKey = key;
+    const isMirrorComm = /^MIRROR-01\b/i.test(comm.text.trim());
+    const isPunishment = comm.speaker === 'PUNISHMENT' || comm.speaker === 'ARCHITECT';
+    const accent = isPunishment
+      ? '#ff3366'
+      : comm.speaker === 'SUBJECT-00'
+        ? '#d473ff'
+        : comm.speaker === 'SUBJECT-02'
+          ? '#22f59e'
+          : '#7df9ff';
+    storyCommBar.style.borderColor = accent;
+    storyCommSpeaker.style.color = accent;
+    storyCommSpeaker.style.background = `${accent}24`;
+    const speakerLabel = isMirrorComm
+      ? 'MIRROR-01'
+      : comm.speaker === 'PUNISHMENT'
+        ? 'ARCHITECT'
+        : comm.speaker === 'LIBERATED'
+          ? 'FREE RUN'
+          : comm.speaker;
+    storyCommSpeaker.textContent = speakerLabel;
+    storyCommText.textContent = comm.text;
+    game.audio.speak(comm.speaker, comm.text, isMirrorComm ? 'MIRROR-01' : undefined);
+  }
+  const fade = Math.min(1, comm.timer / 0.4, (comm.maxTimer - comm.timer + 0.12) / 0.25);
+  storyCommBar.style.opacity = String(Math.max(0, Math.min(1, fade)));
+  storyCommBar.classList.remove('hidden');
+}
+
 // Main animation loop
 let lastTime = performance.now();
 function frame(now: number): void {
@@ -1029,6 +1479,7 @@ function frame(now: number): void {
     renderer.render(game, cutscene);
   } else {
     game.update(dt);
+    syncStoryCommDOM();
     renderer.render(game);
   }
   requestAnimationFrame(frame);
