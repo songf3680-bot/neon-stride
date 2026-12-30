@@ -1,6 +1,10 @@
 export type GameState = 'TITLE' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
-export type RunMode = 'endless' | 'story';
+export type RunMode = 'endless' | 'story' | 'rift' | 'rift_endless';
+
+export type Dimension = 'real' | 'virtual';
+
+export type GravityDir = 1 | -1;
 
 export type StoryEnding = 'revenge' | 'redemption';
 
@@ -30,6 +34,14 @@ export interface Platform {
   /** Floating one-way rails allow jumping up through them and pressing Down to drop through. */
   oneWay: boolean;
   tier: 0 | 1 | 2;
+  /** v1.6 Dual-Dimension tag (undefined or 'both' = active in both dimensions). */
+  dimension?: Dimension | 'both';
+  /** v1.6 Ceiling track (player lands on bottom edge when gravityDir === -1). */
+  ceiling?: boolean;
+  /** v1.6 Collapsible track: warns then vanishes when approached. */
+  collapsible?: boolean;
+  collapseTimer?: number;
+  collapsed?: boolean;
 }
 
 export type HazardKind =
@@ -58,6 +70,10 @@ export interface Hazard {
   baseY: number;
   bobAmp: number;
   bobPhase: number;
+  /** v1.6 Dual-Dimension tag (undefined or 'both' = active in both dimensions). */
+  dimension?: Dimension | 'both';
+  /** v1.6 Ceiling-mounted hazard for inverted gravity gameplay. */
+  ceiling?: boolean;
 }
 
 export interface EnergyOrb {
@@ -66,6 +82,8 @@ export interface EnergyOrb {
   y: number;
   radius: number;
   collected: boolean;
+  /** v1.6 Dual-Dimension tag (undefined or 'both' = active in both dimensions). */
+  dimension?: Dimension | 'both';
 }
 
 export interface Particle {
@@ -125,6 +143,23 @@ export interface ThemePalette {
   player: string;
 }
 
+export type AchievementId =
+  | 'first_shift'
+  | 'first_flip'
+  | 'space_walker'
+  | 'zero_g_master'
+  | 'perfect_shift'
+  | 'rift_master';
+
+export interface AchievementStats {
+  totalShifts: number;
+  totalFlips: number;
+  invertedMeters: number;
+  bestPerfectShiftStreak: number;
+  noHitRiftLevels: number[];
+  unlocked: AchievementId[];
+}
+
 export interface SaveData {
   bestScore: number;
   totalEnergy: number;
@@ -138,6 +173,10 @@ export interface SaveData {
   seenPrologue: boolean;
   storyChoices: Record<string, AlignmentAxis>;
   pendingStoryBuff: StoryBuffKind | null;
+  clearedRiftLevels: number[];
+  riftCompleted: boolean;
+  reducedMotion: boolean;
+  achievements: AchievementStats;
 }
 
 export interface RunSummary {
@@ -152,6 +191,9 @@ export interface RunSummary {
   storyFirstClear?: boolean;
   storyRewardEnergy?: number;
   campaignJustCompleted?: boolean;
+  riftLevelId?: number;
+  riftCleared?: boolean;
+  riftNoHit?: boolean;
 }
 
 export const WORLD = {
@@ -204,6 +246,22 @@ export const PHYSICS = {
   NEAR_MISS_BONUS: 30,
   NEAR_MISS_MARGIN: 10,
   APEX_MILESTONE_STEP: 1000,
+} as const;
+
+/** v1.6 Dimensional Rift constants (separate from locked WORLD/PHYSICS). */
+export const RIFT = {
+  CEILING_Y: 76,
+  CEILING_THICKNESS: 42,
+  CEILING_DEATH_Y: -72,
+  DIM_COOLDOWN: 0.6,
+  GRAVITY_COOLDOWN: 1.0,
+  COLLAPSE_WARN_TIME: 1.1,
+  COLLAPSE_TRIGGER_DIST: 340,
+  PERFECT_SHIFT_LOOKAHEAD: 155,
+  PERFECT_SHIFT_BONUS: 25,
+  PIXELS_PER_METER: 24,
+  REAL_COLOR: '#00f0ff',
+  VIRTUAL_COLOR: '#ff2a5f',
 } as const;
 
 /**

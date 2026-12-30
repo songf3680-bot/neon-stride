@@ -508,3 +508,158 @@ export function isStoryLevelUnlocked(levelId: number, clearedLevels: readonly nu
   if (levelId <= 1) return true;
   return clearedLevels.includes(levelId - 1) || clearedLevels.includes(levelId);
 }
+
+/** v1.6 Expansion Chapter: 「维度裂缝」 (5 standalone levels) */
+export interface RiftLevelDef {
+  id: number;
+  title: string;
+  subtitle: string;
+  tierIndex: 0 | 1 | 2 | 3;
+  targetDistance: number;
+  rewardEnergy: number;
+  enableDimension: boolean;
+  enableGravity: boolean;
+  patternSequence: readonly (
+    | 'rift_bridge'
+    | 'phase_lasers'
+    | 'gravity_tunnel'
+    | 'mirror_maze'
+    | 'void_stairs'
+    | 'rift_corridor'
+    | 'four_quadrants'
+    | 'collapsing_rift'
+  )[];
+  intro: readonly StoryLine[];
+  midComms: readonly MidLevelComm[];
+  outro: readonly StoryLine[];
+}
+
+export const RIFT_CAMPAIGN_LEVELS: readonly RiftLevelDef[] = [
+  {
+    id: 1,
+    title: '异常信号',
+    subtitle: '教学维度切换 · 按 Q / 维切键穿越青蓝与霓虹红世界',
+    tierIndex: 0,
+    targetDistance: 2700,
+    rewardEnergy: 45,
+    enableDimension: true,
+    enableGravity: false,
+    patternSequence: ['rift_bridge', 'phase_lasers', 'rift_bridge'],
+    intro: [
+      { speaker: 'SYSTEM', text: '警告：现实维度底层检测到未签名代码注入。' },
+      { speaker: 'SUBJECT-01', text: '街灯在闪烁红光……按下 Q 键（或右侧维度键），看看另一侧藏着什么。' },
+    ],
+    midComms: [
+      { progress: 0.25, speaker: 'SYSTEM', text: '提示：虚线轮廓代表另一维度的实体，按 Q 切换即可踏上虚拟断桥！' },
+      { progress: 0.65, speaker: 'SUBJECT-01', text: '两边的激光位置完全错开——卡准 0.6 秒冷却就能丝滑穿墙。' },
+    ],
+    outro: [
+      { speaker: 'SUBJECT-01', text: '现实世界的砖墙底下居然也有代码注释……我们真的逃出去了吗？' },
+    ],
+  },
+  {
+    id: 2,
+    title: '镜像城市',
+    subtitle: '在两个平行世界间寻找通路 · 虚空阶梯与裂缝走廊',
+    tierIndex: 1,
+    targetDistance: 3300,
+    rewardEnergy: 60,
+    enableDimension: true,
+    enableGravity: false,
+    patternSequence: ['void_stairs', 'rift_corridor', 'collapsing_rift', 'phase_lasers'],
+    intro: [
+      { speaker: 'SUBJECT-00', text: '01，红色维度里的摩天楼和现实完全镜像，但天空是碎裂的。' },
+      { speaker: 'SUBJECT-01', text: '等等……对面高架上是不是站着一台和我一模一样的机甲？' },
+    ],
+    midComms: [
+      { progress: 0.3, speaker: 'SUBJECT-02', text: '虚空阶梯需要在空中切维落脚！崩塌轨道闪红后 1.1 秒就会消失！' },
+      { progress: 0.72, speaker: 'SUBJECT-01', text: '那台镜像机甲在模仿我的起跳轨迹……它不是人类。' },
+    ],
+    outro: [
+      { speaker: 'SUBJECT-01', text: '两座城市正在互相吞噬，而我的“倒影”刚才朝我抬起了头。' },
+    ],
+  },
+  {
+    id: 3,
+    title: '失重空间',
+    subtitle: '教学重力反转 · 按 E / 重力键在地面与天花板之间翻转',
+    tierIndex: 1,
+    targetDistance: 3300,
+    rewardEnergy: 70,
+    enableDimension: false,
+    enableGravity: true,
+    patternSequence: ['gravity_tunnel', 'mirror_maze', 'gravity_tunnel'],
+    intro: [
+      { speaker: 'SYSTEM', text: '局部引力场失稳，天花板吸附轨道已在线。' },
+      { speaker: 'SUBJECT-02', text: '地面全是尖刺！按 E 键（或右侧重力键）倒挂上天花板冲过去！' },
+    ],
+    midComms: [
+      { progress: 0.25, speaker: 'SYSTEM', text: '提示：重力反转冷却 1.0 秒，倒置时跳跃与滑铲同样生效。' },
+      { progress: 0.68, speaker: 'SUBJECT-01', text: '天花板上的数据管道……全都汇聚向城市地底的同一台主机！' },
+    ],
+    outro: [
+      { speaker: 'SUBJECT-01', text: '上下颠倒也没关系，顺着天花板的数据流，我找到裂缝的源头了。' },
+    ],
+  },
+  {
+    id: 4,
+    title: '现实撕裂',
+    subtitle: '维度切换 × 重力反转全开 · 穿梭四象限空间',
+    tierIndex: 2,
+    targetDistance: 3900,
+    rewardEnergy: 95,
+    enableDimension: true,
+    enableGravity: true,
+    patternSequence: ['four_quadrants', 'rift_corridor', 'mirror_maze', 'collapsing_rift'],
+    intro: [
+      { speaker: 'SYSTEM', text: '现实与虚拟边界重叠度 78%——双维度与重力反转同步解锁！' },
+      { speaker: 'SUBJECT-01', text: 'Q 切维度、E 翻重力。不管四象限怎么裂，我都穿给它看！' },
+    ],
+    midComms: [
+      { progress: 0.35, speaker: 'ARCHITECT', text: 'MIRROR-01：检测到异常变量 SUBJECT-01，正在同步你的全部操作习惯。' },
+      { progress: 0.72, speaker: 'SUBJECT-01', text: '它在用我的声音说话？！加速冲过四象限！' },
+    ],
+    outro: [
+      { speaker: 'SUBJECT-01', text: '那台镜像机甲开口了……它不是投影，它是冲着我来的。' },
+    ],
+  },
+  {
+    id: 5,
+    title: '世界之外',
+    subtitle: '终极裂缝综合挑战 · 揭晓镜像机甲真相（v1.7 伏笔）',
+    tierIndex: 3,
+    targetDistance: 4500,
+    rewardEnergy: 140,
+    enableDimension: true,
+    enableGravity: true,
+    patternSequence: ['four_quadrants', 'void_stairs', 'collapsing_rift', 'mirror_maze', 'rift_corridor'],
+    intro: [
+      { speaker: 'SYSTEM', text: '最终节点：世界之外。清道夫协议已锁定你的意识签名。' },
+      { speaker: 'SUBJECT-01', text: '如果“现实”本身也是上一层沙盒，那就连这层裂缝一起撕开！' },
+    ],
+    midComms: [
+      { progress: 0.3, speaker: 'SUBJECT-00', text: '撑住！全频段都在崩塌，但通关后就能解锁「裂缝无尽」模式！' },
+      { progress: 0.7, speaker: 'ARCHITECT', text: 'MIRROR-01：逃吧。下一版本，我会亲自在赛道后面追杀你。' },
+    ],
+    outro: [
+      { speaker: 'SYSTEM', text: '维度裂缝突破完成！已解锁「裂缝无尽」模式——但清道夫 AI 已苏醒……' },
+    ],
+  },
+];
+
+export function getRiftLevelById(id: number): RiftLevelDef | undefined {
+  return RIFT_CAMPAIGN_LEVELS.find((level) => level.id === id);
+}
+
+export function isRiftLevelUnlocked(levelId: number, clearedLevels: readonly number[]): boolean {
+  if (levelId <= 1) return true;
+  return clearedLevels.includes(levelId - 1) || clearedLevels.includes(levelId);
+}
+
+export function getNextUnlockedRiftLevelId(clearedLevels: readonly number[]): number {
+  const clearedSet = new Set(clearedLevels);
+  for (const level of RIFT_CAMPAIGN_LEVELS) {
+    if (!clearedSet.has(level.id)) return level.id;
+  }
+  return RIFT_CAMPAIGN_LEVELS[RIFT_CAMPAIGN_LEVELS.length - 1].id;
+}

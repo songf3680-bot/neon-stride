@@ -1070,6 +1070,352 @@
           "text": "是把他反锁进自己造的无尽惩罚循环，还是公开罪证让所有人真正醒来……现在由我来选。"
         }
       ]
+    },
+    "rift_intro": {
+      "id": "rift_intro",
+      "title": "维度裂缝",
+      "subtitle": "序幕 · 雨夜重现",
+      "locationTag": "REAL // 编辑部",
+      "beats": [
+        {
+          "backdrop": "real_office",
+          "prop": "work_badge",
+          "leftActor": "protagonist_human",
+          "leftPose": "idle",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "凌晨两点，林沉回到编辑部，窗外的青蓝色高架桥上裂开了一道缝。"
+        },
+        {
+          "backdrop": "real_office",
+          "prop": "work_badge",
+          "leftActor": "protagonist_human",
+          "leftPose": "shock",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "那一行行滚过去的……是主机的系统代码？",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "black_hole",
+          "prop": "black_hole",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "fall",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "霓虹红的虚拟街区从裂缝里挤进办公室，现实中的雨水却落进了网格深处。",
+          "effect": "vortex_pull"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "kneel",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "工牌在响……有人在用我的门禁频率发求救信号。"
+        }
+      ]
+    },
+    "rift_1_clear": {
+      "id": "rift_1_clear",
+      "title": "维度裂缝 · 第 1 关 · 异常信号",
+      "subtitle": "第一次穿越",
+      "locationTag": "REAL // 高架桥底层",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "林沉第一次穿过红色网格，双脚重新踏上青蓝色的桥面。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "kneel",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "这块水泥底下怎么会有代码注释？"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": null,
+          "speaker": "SYSTEM",
+          "text": "// 现实层：每逢林沉通过此处，播放一次求救信号。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "我往回走了三次，它就响了三次。谁在等我过去？"
+        }
+      ]
+    },
+    "rift_2_clear": {
+      "id": "rift_2_clear",
+      "title": "维度裂缝 · 第 2 关 · 镜像城市",
+      "subtitle": "慢了半拍的倒影",
+      "locationTag": "VIRTUAL // 镜像高架",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "walk_in",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "idle",
+          "speaker": "NARRATOR",
+          "text": "青蓝与霓虹红交替闪过，林沉瞥见红色维度的桥上站着一台和自己一模一样的机甲。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "walk_in",
+          "speaker": "SUBJECT-01",
+          "text": "连左肩的凹痕都一样……可我停下了，它怎么还在走？"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "求救信号从它胸口传出来了。",
+          "choices": [
+            {
+              "id": "rift2_answer",
+              "label": "接通求救频道",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "talk",
+                  "rightActor": "protagonist_cyber",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "听得见吗？我把护盾分给你，跟着我的脚步过桥。"
+                }
+              ]
+            },
+            {
+              "id": "rift2_trace",
+              "label": "反向追踪发信端",
+              "alignment": "vengeance",
+              "buff": "magnet_boost",
+              "reply": [
+                {
+                  "backdrop": "cyber_terminal",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "protagonist_cyber",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "把散落的信号残片都吸回来，我倒要看看谁在拿我的脸当诱饵。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "rift_3_clear": {
+      "id": "rift_3_clear",
+      "title": "维度裂缝 · 第 3 关 · 失重空间",
+      "subtitle": "倒悬的路标",
+      "locationTag": "GRAVITY // 主机回流通道",
+      "beats": [
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "fall",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "重力反转，林沉擦过悬空的路灯，重重落在天花板上。",
+          "effect": "shake"
+        },
+        {
+          "backdrop": "cyber_terminal",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "kneel",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "刚才从下面看，这些数据流像雨点，现在看清了……全是箭头。"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "root_throne",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": null,
+          "speaker": "SUBJECT-01",
+          "text": "每一条都指向主机核心，连我刚才踩过的脚印也在被送过去。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "第二排脚印紧跟着亮起，这一次，分毫不差。"
+        }
+      ]
+    },
+    "rift_4_clear": {
+      "id": "rift_4_clear",
+      "title": "维度裂缝 · 第 4 关 · 现实撕裂",
+      "subtitle": "第一次应答",
+      "locationTag": "OVERLAP // 编辑部与主机核心",
+      "beats": [
+        {
+          "backdrop": "real_office",
+          "prop": "root_throne",
+          "leftActor": "protagonist_human",
+          "leftPose": "shock",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "walk_in",
+          "speaker": "NARRATOR",
+          "text": "两个世界彻底交叠，主机王座压碎了办公桌，镜像机甲第一次开口。",
+          "effect": "shake"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "talk",
+          "speaker": "SYSTEM",
+          "speakerLabel": "MIRROR-01 // 镜像机甲",
+          "text": "步态同步。声纹载入。请停止移动，等待回收。",
+          "effect": "glitch"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "confront",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "它用我的声音念出了整间编辑部的名单。",
+          "choices": [
+            {
+              "id": "rift4_hide",
+              "label": "用自己的工牌覆盖名单",
+              "alignment": "humanity",
+              "buff": "start_shield",
+              "reply": [
+                {
+                  "backdrop": "root_core",
+                  "prop": "work_badge",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "protagonist_cyber",
+                  "rightPose": "idle",
+                  "speaker": "SUBJECT-01",
+                  "text": "把他们的名字藏进护盾里，名单上只留我一个。"
+                }
+              ]
+            },
+            {
+              "id": "rift4_overload",
+              "label": "让回收指令反向过载",
+              "alignment": "vengeance",
+              "buff": "charge_boost",
+              "reply": [
+                {
+                  "backdrop": "root_core",
+                  "prop": "hologram_terminal",
+                  "leftActor": "protagonist_cyber",
+                  "leftPose": "confront",
+                  "rightActor": "protagonist_cyber",
+                  "rightPose": "shock",
+                  "speaker": "SUBJECT-01",
+                  "text": "拿回收指令给护盾充能，剩下的电流全送回你身上！",
+                  "effect": "flash"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "rift_5_clear": {
+      "id": "rift_5_clear",
+      "title": "维度裂缝 · 第 5 关 · 世界之外",
+      "subtitle": "清道夫协议",
+      "locationTag": "OUTSIDE // 世界边界",
+      "beats": [
+        {
+          "backdrop": "black_hole",
+          "prop": "black_hole",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "fall",
+          "rightActor": null,
+          "speaker": "NARRATOR",
+          "text": "最后一次切换维度，林沉借反转的重力跃过终点，身后的两座城市缩成一线。",
+          "effect": "flash"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "walk_in",
+          "speaker": "SYSTEM",
+          "text": "越界警报。系统已派出清道夫 AI「MIRROR-01」，清除目标：林沉。",
+          "effect": "alarm"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "work_badge",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "shock",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "idle",
+          "speaker": "SUBJECT-01",
+          "text": "终点线刚刚还在我身后……怎么又出现在它脚下了？"
+        },
+        {
+          "backdrop": "root_core",
+          "prop": "hologram_terminal",
+          "leftActor": "protagonist_cyber",
+          "leftPose": "idle",
+          "rightActor": "protagonist_cyber",
+          "rightPose": "confront",
+          "speaker": "SYSTEM",
+          "speakerLabel": "MIRROR-01 // 镜像机甲",
+          "text": "路线预测完成。删除终点。追杀持续至目标生命信号归零。",
+          "effect": "glitch"
+        }
+      ]
     }
   }
 }

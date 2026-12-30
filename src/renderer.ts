@@ -2,9 +2,11 @@ import type { CutscenePlayer } from './cutscene.ts';
 import { renderCutsceneStage } from './cutsceneRenderer.ts';
 import type { NeonRunnerGame } from './game.ts';
 import { getSurpriseEventDef } from './events.ts';
+import { isEntityActiveInDimension } from './riftChunks.ts';
 import { resolveSkinColors } from './skins.ts';
 import {
   PHYSICS,
+  RIFT,
   THEMES,
   WORLD,
   isOverheadHazard,
@@ -31,20 +33,33 @@ function lerpHex(hexA: string, hexB: string, t: number): string {
 
 function getBlendedTheme(game: NeonRunnerGame): ThemePalette {
   const curr = game.getCurrentTheme();
-  if (game.themeBlend >= 1 || game.prevThemeIndex === game.themeIndex) {
-    return curr;
+  let base = curr;
+  if (game.themeBlend < 1 && game.prevThemeIndex !== game.themeIndex) {
+    const prev = THEMES[Math.min(game.prevThemeIndex, THEMES.length - 1)];
+    const t = game.themeBlend;
+    base = {
+      ...curr,
+      bgTop: lerpHex(prev.bgTop, curr.bgTop, t),
+      bgBottom: lerpHex(prev.bgBottom, curr.bgBottom, t),
+      horizon: lerpHex(prev.horizon, curr.horizon, t),
+      primary: lerpHex(prev.primary, curr.primary, t),
+      secondary: lerpHex(prev.secondary, curr.secondary, t),
+      rail: lerpHex(prev.rail, curr.rail, t),
+    };
   }
-  const prev = THEMES[Math.min(game.prevThemeIndex, THEMES.length - 1)];
-  const t = game.themeBlend;
-  return {
-    ...curr,
-    bgTop: lerpHex(prev.bgTop, curr.bgTop, t),
-    bgBottom: lerpHex(prev.bgBottom, curr.bgBottom, t),
-    horizon: lerpHex(prev.horizon, curr.horizon, t),
-    primary: lerpHex(prev.primary, curr.primary, t),
-    secondary: lerpHex(prev.secondary, curr.secondary, t),
-    rail: lerpHex(prev.rail, curr.rail, t),
-  };
+  if (game.riftAbilities.dimension && game.dimension === 'virtual') {
+    return {
+      ...base,
+      bgTop: '#16040f',
+      bgBottom: '#2a071b',
+      grid: 'rgba(255, 42, 95, 0.22)',
+      horizon: '#ff2a5f',
+      primary: RIFT.VIRTUAL_COLOR,
+      secondary: '#ff85a1',
+      rail: '#ff4d7d',
+    };
+  }
+  return base;
 }
 
 interface ViewportMetrics {
@@ -137,22 +152,32 @@ export class NeonRenderer {
       this.drawSpeedLines(ctx, game, theme, viewW);
     }
 
-    // 4. Platforms (solid ground + glowing one-way floating rails)
+    // 4. Platforms (solid ground + glowing one-way floating rails + ceiling/dimension tracks)
     for (const p of game.platforms) {
-      if (p.x + p.w < -40 || p.x > viewW + 40) continue;
-      this.drawPlatform(ctx, p, theme, game.worldScroll);
+      if (p.collapsed || p.x + p.w < -40 || p.x > viewW + 40) continue;
+      this.drawPlatform(ctx, p, theme, game.worldScroll, game.dimension, game.elapsedTime);
     }
 
     // 5. Energy orbs
     for (const o of game.orbs) {
       if (o.collected || o.x < -30 || o.x > viewW + 30) continue;
-      this.drawOrb(ctx, o, theme, game.elapsedTime);
+      const ghost = !isEntityActiveInDimension(o.dimension, game.dimension);
+      if (ghost) {
+        this.drawGhostOrb(ctx, o);
+      } else {
+        this.drawOrb(ctx, o, theme, game.elapsedTime);
+      }
     }
 
     // 6. Hazards & Story Firewall Exit Gate
     for (const h of game.hazards) {
       if (h.x + h.w < -40 || h.x > viewW + 40) continue;
-      this.drawHazard(ctx, h, theme, game.elapsedTime);
+      const ghost = !isEntityActiveInDimension(h.dimension, game.dimension);
+      if (ghost) {
+        this.drawGhostHazard(ctx, h);
+      } else {
+        this.drawHazard(ctx, h, theme, game.elapsedTime);
+      }
     }
     this.drawGoalGate(ctx, game, theme, viewW);
 
@@ -173,18 +198,18 @@ export class NeonRenderer {
 
     ctx.restore();
 
-    // 9. Dramatic neon color-shift flash when entering a harder difficulty tier
+    // 9. Dramatic neon color-shift flash & v1.6 Rift space-tear / RGB chroma / gravity wave FX
     if (game.tierFlashTimer > 0) {
-      const alpha = (game.tierFlashTimer / 0.55) * 0.28;
+      const alpha = (game.tierFlashTimer / 0.55) * (game.save.reducedMotion ? 0.12 : 0.28);
       ctx.fillStyle = theme.primary;
       ctx.globalAlpha = alpha;
       ctx.fillRect(0, 0, viewW, viewH);
       ctx.globalAlpha = 1;
     }
+    this.drawRiftScreenFx(ctx, game, viewW, viewH);
 
-    // 10. Surprise-event frame, banner and remaining-time bar + Story / Punishment terminal comms
+    // 10. Surprise-event frame, banner and remaining-time bar (story comm now renders via crisp DOM bar)
     this.drawSurpriseEventOverlay(ctx, game, viewW, viewH);
-    this.drawStoryComm(ctx, game, theme, viewW);
 
     ctx.restore();
   }
@@ -299,54 +324,6 @@ export class NeonRenderer {
     ctx.restore();
   }
 
-  private drawStoryComm(
-    ctx: CanvasRenderingContext2D,
-    game: NeonRunnerGame,
-    theme: ThemePalette,
-    viewW: number,
-  ): void {
-    const comm = game.activeStoryComm;
-    if (game.state !== 'PLAYING' || !comm || comm.timer <= 0) return;
-
-    const fade = Math.min(1, comm.timer / 0.45, (comm.maxTimer - comm.timer + 0.12) / 0.25);
-    const isPunishment = comm.speaker === 'PUNISHMENT' || comm.speaker === 'ARCHITECT';
-    const accent = isPunishment
-      ? '#ff3366'
-      : comm.speaker === 'SUBJECT-00'
-        ? '#d473ff'
-        : comm.speaker === 'SUBJECT-02'
-          ? '#22f59e'
-          : comm.speaker === 'SUBJECT-01' || comm.speaker === 'LIBERATED'
-            ? '#7df9ff'
-            : theme.primary;
-    const prefix = comm.speaker === 'PUNISHMENT' || comm.speaker === 'LIBERATED' ? '' : `${comm.speaker} // `;
-    const line = `${prefix}${comm.text}`;
-
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
-    ctx.font = `700 14px system-ui, -apple-system, 'PingFang SC', sans-serif`;
-    const maxW = Math.min(viewW - 28, 620);
-    const textW = Math.min(maxW - 32, ctx.measureText(line).width);
-    const boxW = Math.max(240, textW + 32);
-    const boxH = 34;
-    const bx = (viewW - boxW) / 2;
-    const by = Math.max(76, this.metrics.offsetY + 18);
-
-    ctx.fillStyle = 'rgba(5, 10, 26, 0.86)';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 999);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#eef6ff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(line, viewW / 2, by + boxH / 2 + 0.5, boxW - 20);
-    ctx.restore();
-  }
-
   private drawSurpriseEventOverlay(
     ctx: CanvasRenderingContext2D,
     game: NeonRunnerGame,
@@ -441,8 +418,18 @@ export class NeonRenderer {
       ctx.fillRect(sx, sy, sz, sz);
     }
 
-    // Distant wireframe cyber skyline (parallax, subtly beat-reactive)
-    this.drawSkyline(ctx, game.worldScroll * 0.14, horizonY, viewW, theme, beat);
+    // Distant wireframe cyber skyline (real = futuristic cyan city; virtual = fractured red digital city)
+    this.drawSkyline(
+      ctx,
+      game.worldScroll * 0.14,
+      horizonY,
+      viewW,
+      theme,
+      beat,
+      game.riftAbilities.dimension && game.dimension === 'virtual',
+      game.elapsedTime,
+      game.save.reducedMotion,
+    );
 
     // Perspective cyber grid extending below ground to the very bottom of the viewport
     ctx.save();
@@ -482,35 +469,155 @@ export class NeonRenderer {
     viewW: number,
     theme: ThemePalette,
     beat: number,
+    isVirtualDim = false,
+    elapsed = 0,
+    reducedMotion = false,
   ): void {
     const blockW = 72;
     const startIdx = Math.floor(scroll / blockW) - 1;
     const count = Math.ceil(viewW / blockW) + 3;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 14, 32, 0.58)';
-    ctx.strokeStyle = `${theme.primary}28`;
+    ctx.fillStyle = isVirtualDim ? 'rgba(34, 8, 22, 0.64)' : 'rgba(10, 14, 32, 0.58)';
+    ctx.strokeStyle = isVirtualDim ? 'rgba(255, 42, 95, 0.34)' : `${theme.primary}28`;
     ctx.lineWidth = 1.2;
 
     for (let i = 0; i < count; i++) {
       const idx = startIdx + i;
       const x = idx * blockW - scroll;
-      // Deterministic building height from index hash
       const hHash = Math.abs(Math.sin(idx * 12.9898) * 43758.5453) % 1;
       const bH = 38 + hHash * 120;
       const bW = blockW - 10;
       const y = horizonY - bH;
 
-      ctx.fillRect(x, y, bW, bH);
-      ctx.strokeRect(x + 0.5, y + 0.5, bW - 1, bH);
+      if (isVirtualDim) {
+        // Fractured digital towers with split upper slice
+        const splitY = y + bH * 0.38;
+        const shift = reducedMotion ? 3 : Math.sin(elapsed * 6 + idx) * 5;
+        ctx.fillRect(x, splitY, bW, bH - (splitY - y));
+        ctx.strokeRect(x + 0.5, splitY + 0.5, bW - 1, bH - (splitY - y));
+        ctx.fillRect(x + shift, y, bW - 4, splitY - y - 4);
+        ctx.strokeRect(x + shift + 0.5, y + 0.5, bW - 5, splitY - y - 4);
+      } else {
+        ctx.fillRect(x, y, bW, bH);
+        ctx.strokeRect(x + 0.5, y + 0.5, bW - 1, bH);
+      }
 
-      // Tiny lit neon antenna/window bar pulses gently on kick
       if (hHash > 0.52) {
         ctx.fillStyle = beat > 0.35 ? `${theme.secondary}88` : `${theme.secondary}44`;
         ctx.fillRect(x + 8, y + 10, bW - 16, 3);
-        ctx.fillStyle = 'rgba(10, 14, 32, 0.58)';
+        ctx.fillStyle = isVirtualDim ? 'rgba(34, 8, 22, 0.64)' : 'rgba(10, 14, 32, 0.58)';
       }
     }
+
+    // Subtle vertical data streams in virtual dimension (kept behind foreground so obstacles stay crisp)
+    if (isVirtualDim && !reducedMotion) {
+      ctx.fillStyle = 'rgba(255, 42, 95, 0.16)';
+      for (let s = 0; s < 10; s++) {
+        const sx = ((s * 97 + scroll * 0.4) % (viewW + 40)) - 20;
+        const sy = ((elapsed * (70 + (s % 3) * 28) + s * 53) % Math.max(80, horizonY - 20));
+        ctx.fillRect(sx, sy, 2, 26);
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawRiftScreenFx(
+    ctx: CanvasRenderingContext2D,
+    game: NeonRunnerGame,
+    viewW: number,
+    viewH: number,
+  ): void {
+    const reduced = game.save.reducedMotion;
+
+    // Subtle dynamic scanlines in virtual dimension (low alpha so readability stays 100%)
+    if (game.riftAbilities.dimension && game.dimension === 'virtual' && !reduced) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 42, 95, 0.045)';
+      const offset = Math.floor(game.elapsedTime * 36) % 8;
+      for (let y = offset; y < viewH; y += 8) {
+        ctx.fillRect(0, y, viewW, 1.5);
+      }
+      ctx.restore();
+    }
+
+    // Dimension switch space-tear & RGB chromatic split
+    if (game.dimFlashTimer > 0) {
+      const t = game.dimFlashTimer / 0.28;
+      const color = game.dimension === 'virtual' ? RIFT.VIRTUAL_COLOR : RIFT.REAL_COLOR;
+      ctx.save();
+      ctx.globalAlpha = t * (reduced ? 0.12 : 0.26);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      if (!reduced) {
+        // Space tear jagged rift line sweeping outward from player X
+        const tearX = WORLD.PLAYER_X + 16 + (1 - t) * 140;
+        ctx.globalAlpha = t * 0.85;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tearX, 0);
+        for (let y = 40; y <= viewH; y += 40) {
+          ctx.lineTo(tearX + Math.sin(y * 0.18 + game.elapsedTime * 30) * 14, y);
+        }
+        ctx.stroke();
+
+        // RGB chromatic aberration strips
+        ctx.globalAlpha = t * 0.24;
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillRect(0, viewH * 0.22, viewW, 5);
+        ctx.fillStyle = '#ff2a5f';
+        ctx.fillRect(0, viewH * 0.22 + 5, viewW, 5);
+        ctx.fillStyle = '#00f0ff';
+        ctx.fillRect(0, viewH * 0.72, viewW, 4);
+        ctx.fillStyle = '#ff2a5f';
+        ctx.fillRect(0, viewH * 0.72 - 4, viewW, 4);
+      }
+      ctx.restore();
+    }
+
+    // Gravity flip horizontal distortion wave
+    if (game.gravityWaveTimer > 0 && !reduced) {
+      const t = game.gravityWaveTimer / 0.28;
+      const waveY = game.gravityDir === -1 ? viewH * t : viewH * (1 - t);
+      ctx.save();
+      ctx.globalAlpha = t * 0.55;
+      ctx.strokeStyle = game.gravityDir === -1 ? '#d473ff' : '#00f0ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, waveY);
+      ctx.lineTo(viewW, waveY);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawGhostHazard(ctx: CanvasRenderingContext2D, h: Hazard): void {
+    const color = h.dimension === 'virtual' ? RIFT.VIRTUAL_COLOR : RIFT.REAL_COLOR;
+    ctx.save();
+    ctx.globalAlpha = 0.26;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = `${color}18`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 5]);
+    ctx.fillRect(h.x, h.y, h.w, h.h);
+    ctx.strokeRect(h.x + 1, h.y + 1, h.w - 2, h.h - 2);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  private drawGhostOrb(ctx: CanvasRenderingContext2D, o: EnergyOrb): void {
+    const color = o.dimension === 'virtual' ? RIFT.VIRTUAL_COLOR : RIFT.REAL_COLOR;
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, o.radius - 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -545,25 +652,49 @@ export class NeonRenderer {
     p: Platform,
     theme: ThemePalette,
     worldScroll: number,
+    activeDimension: 'real' | 'virtual' = 'real',
+    elapsedTime = 0,
   ): void {
     ctx.save();
+    const isGhost = !isEntityActiveInDimension(p.dimension, activeDimension);
+    if (isGhost) {
+      const ghostColor = p.dimension === 'virtual' ? RIFT.VIRTUAL_COLOR : RIFT.REAL_COLOR;
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = `${ghostColor}16`;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = ghostColor;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 5]);
+      ctx.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    const edgeColor =
+      p.dimension === 'virtual'
+        ? RIFT.VIRTUAL_COLOR
+        : p.dimension === 'real'
+          ? RIFT.REAL_COLOR
+          : p.ceiling
+            ? '#d473ff'
+            : theme.primary;
+
     if (p.oneWay) {
       // Floating hologram rail: unified with active difficulty theme color
       ctx.fillStyle = theme.bgTop;
       ctx.globalAlpha = 0.85;
       ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = `${theme.rail}33`;
+      ctx.fillStyle = `${edgeColor}33`;
       ctx.fillRect(p.x, p.y, p.w, p.h);
       ctx.globalAlpha = 1;
 
-      // Layered neon glow without costly shadowBlur
-      ctx.fillStyle = `${theme.rail}38`;
+      ctx.fillStyle = `${edgeColor}38`;
       ctx.fillRect(p.x - 2, p.y - 3, p.w + 4, 10);
-      ctx.fillStyle = theme.rail;
+      ctx.fillStyle = edgeColor;
       ctx.fillRect(p.x, p.y, p.w, 4);
 
-      // Dashed holographic underside accent so one-way drop-through stays visually unmistakable
-      ctx.strokeStyle = `${theme.rail}aa`;
+      ctx.strokeStyle = `${edgeColor}aa`;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([10, 8]);
       ctx.beginPath();
@@ -572,45 +703,61 @@ export class NeonRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Bright glowing end caps
-      ctx.fillStyle = theme.rail;
+      ctx.fillStyle = edgeColor;
       ctx.fillRect(p.x, p.y, 4, p.h);
       ctx.fillRect(p.x + p.w - 4, p.y, 4, p.h);
-      ctx.fillStyle = '#ffffffcc';
-      ctx.fillRect(p.x, p.y, 2, 4);
-      ctx.fillRect(p.x + p.w - 2, p.y, 2, 4);
     } else {
-      // Solid ground deck unified with current difficulty palette
       const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
       bodyGrad.addColorStop(0, theme.bgBottom);
       bodyGrad.addColorStop(1, theme.bgTop);
       ctx.fillStyle = bodyGrad;
       ctx.fillRect(p.x, p.y, p.w, p.h);
 
-      // Internal diagonal tech lines clipped to platform rect
+      // Shape/texture distinction: virtual dimension uses grid-dot matrix; real/standard uses diagonal tech hatch
       ctx.save();
       ctx.beginPath();
-      ctx.rect(p.x, p.y + 4, p.w, p.h - 4);
+      ctx.rect(p.x, p.y + 4, p.w, p.h - 8);
       ctx.clip();
-      ctx.strokeStyle = `${theme.primary}22`;
-      ctx.lineWidth = 1;
-      const step = 36;
-      const offset = worldScroll % step;
-      for (let gx = p.x - offset - p.h; gx < p.x + p.w + p.h; gx += step) {
-        ctx.beginPath();
-        ctx.moveTo(gx, p.y + p.h);
-        ctx.lineTo(gx + 26, p.y + 4);
-        ctx.stroke();
+      if (p.dimension === 'virtual') {
+        ctx.fillStyle = `${edgeColor}44`;
+        const step = 20;
+        const offset = worldScroll % step;
+        for (let gx = p.x - offset; gx < p.x + p.w; gx += step) {
+          for (let gy = p.y + 12; gy < p.y + p.h - 6; gy += 14) {
+            ctx.fillRect(gx, gy, 3, 3);
+          }
+        }
+      } else {
+        ctx.strokeStyle = `${edgeColor}26`;
+        ctx.lineWidth = 1;
+        const step = 36;
+        const offset = worldScroll % step;
+        for (let gx = p.x - offset - p.h; gx < p.x + p.w + p.h; gx += step) {
+          ctx.beginPath();
+          ctx.moveTo(gx, p.y + p.h);
+          ctx.lineTo(gx + 26, p.y + 4);
+          ctx.stroke();
+        }
       }
       ctx.restore();
 
-      // Layered neon top track (zero shadowBlur for steady mobile 60fps)
-      ctx.fillStyle = `${theme.primary}33`;
-      ctx.fillRect(p.x, p.y - 3, p.w, 10);
-      ctx.fillStyle = theme.primary;
-      ctx.fillRect(p.x, p.y, p.w, 4);
+      // Active running surface highlight (bottom edge for ceiling tracks, top edge for ground decks)
+      const surfaceY = p.ceiling ? p.y + p.h - 4 : p.y;
+      ctx.fillStyle = `${edgeColor}33`;
+      ctx.fillRect(p.x, surfaceY - 3, p.w, 10);
+      ctx.fillStyle = edgeColor;
+      ctx.fillRect(p.x, surfaceY, p.w, 4);
 
-      // Bright cliff-edge vertical highlight bars so abyss edges pop immediately
+      // Collapsible track warning pulse & countdown bar
+      if (p.collapsible) {
+        const ratio = Math.max(0, Math.min(1, (p.collapseTimer ?? RIFT.COLLAPSE_WARN_TIME) / RIFT.COLLAPSE_WARN_TIME));
+        const warnFlash = ratio < 0.99 ? 0.55 + Math.sin(elapsedTime * 28) * 0.45 : 0.45;
+        ctx.fillStyle = `rgba(255, 196, 61, ${warnFlash * 0.35})`;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#ffc43d';
+        ctx.fillRect(p.x, surfaceY, p.w * ratio, 4);
+      }
+
       ctx.fillStyle = theme.secondary;
       ctx.fillRect(p.x, p.y, 3, p.h * 0.65);
       ctx.fillRect(p.x + p.w - 3, p.y, 3, p.h * 0.65);
@@ -876,46 +1023,46 @@ export class NeonRenderer {
     const colors = resolveSkinColors(skin, theme);
 
     for (const img of game.afterimages) {
+      const cx = img.x + img.w * 0.5;
       const yTop = img.y - img.h;
-      const trace = (ox: number, oy: number): void => {
+      const drawSilhouette = (ox: number, oy: number): void => {
         ctx.beginPath();
         if (img.sliding) {
-          ctx.moveTo(img.x + 8 + ox, yTop + oy);
-          ctx.lineTo(img.x + img.w + ox, yTop + 4 + oy);
-          ctx.lineTo(img.x + img.w - 6 + ox, img.y + oy);
-          ctx.lineTo(img.x + ox, img.y + oy);
+          // Reclined sliding humanoid ghost
+          ctx.arc(img.x + 12 + ox, yTop + 8 + oy, 6, 0, Math.PI * 2);
+          ctx.roundRect(img.x + 10 + ox, yTop + 12 + oy, img.w - 14, 11, 4);
         } else {
-          ctx.moveTo(img.x + 6 + ox, yTop + oy);
-          ctx.lineTo(img.x + img.w + ox, yTop + 6 + oy);
-          ctx.lineTo(img.x + img.w - 4 + ox, img.y + oy);
-          ctx.lineTo(img.x + ox, img.y + oy);
+          // Upright running humanoid ghost
+          ctx.arc(cx + 3 + ox, yTop + 8 + oy, 6.5, 0, Math.PI * 2);
+          ctx.roundRect(cx - 7 + ox, yTop + 15 + oy, 15, 20, 4);
+          ctx.rect(cx - 6 + ox, yTop + 34 + oy, 4, 16);
+          ctx.rect(cx + 2 + ox, yTop + 34 + oy, 4, 16);
         }
-        ctx.closePath();
       };
 
       ctx.save();
       if (skin.trailStyle === 'dual' || skin.trailStyle === 'apex') {
         ctx.globalAlpha = Math.max(0, img.alpha * 0.34);
         ctx.fillStyle = colors.secondary;
-        trace(-7, -3);
+        drawSilhouette(-7, -2);
         ctx.fill();
       }
       if (skin.trailStyle === 'apex') {
         ctx.globalAlpha = Math.max(0, img.alpha * 0.28);
         ctx.fillStyle = colors.visor;
-        trace(-13, 2);
+        drawSilhouette(-13, 1);
         ctx.fill();
       }
       if (skin.trailStyle === 'holo') {
         ctx.globalAlpha = Math.max(0, img.alpha * 0.65);
         ctx.strokeStyle = colors.primary;
-        ctx.lineWidth = 1.6;
-        trace(0, 0);
+        ctx.lineWidth = 1.4;
+        drawSilhouette(0, 0);
         ctx.stroke();
       } else {
-        ctx.globalAlpha = Math.max(0, img.alpha * 0.45);
+        ctx.globalAlpha = Math.max(0, img.alpha * 0.42);
         ctx.fillStyle = colors.primary;
-        trace(0, 0);
+        drawSilhouette(0, 0);
         ctx.fill();
       }
       ctx.restore();
@@ -925,8 +1072,9 @@ export class NeonRenderer {
   private drawPlayer(ctx: CanvasRenderingContext2D, game: NeonRunnerGame, theme: ThemePalette): void {
     const p = game.player;
     const rect = game.getPlayerVisualRect();
+    const isInverted = game.gravityDir === -1;
     const footX = rect.x + rect.w / 2;
-    const footY = rect.y + rect.h;
+    const footY = isInverted ? rect.y : rect.y + rect.h;
     const skin = game.getEquippedSkin();
     const colors = resolveSkinColors(skin, theme);
 
@@ -937,7 +1085,10 @@ export class NeonRenderer {
 
     ctx.save();
     ctx.translate(footX, footY);
-    ctx.scale(p.squashX, p.squashY);
+    if (game.gravityFlipAnim > 0 && !game.save.reducedMotion) {
+      ctx.rotate(game.gravityFlipAnim * Math.PI * (isInverted ? -1 : 1));
+    }
+    ctx.scale(p.squashX, isInverted ? -p.squashY : p.squashY);
 
     // Subtle run-cycle bob when grounded & standing
     const bob = p.grounded && !p.sliding ? Math.sin(p.runCycle * 2) * 2.2 : 0;
@@ -950,25 +1101,75 @@ export class NeonRenderer {
     ctx.shadowBlur = 16;
 
     if (p.sliding) {
-      // Sleek low-profile aerodynamic cyber wedge
-      ctx.fillStyle = colors.bodyFill;
-      ctx.strokeStyle = colors.primary;
-      ctx.lineWidth = 2.6;
+      // Articulated low parkour slide humanoid (matches cutscene protagonist_cyber)
+      const flutter = Math.sin(game.elapsedTime * 28) * 2.5;
+      ctx.shadowBlur = 10;
+
+      // Flowing energy scarf behind reclined neck
+      ctx.strokeStyle = colors.secondary;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-hw + 4, -h);
-      ctx.lineTo(hw, -h + 5);
-      ctx.lineTo(hw - 4, 0);
-      ctx.lineTo(-hw, 0);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-10, -14);
+      ctx.quadraticCurveTo(-22, -16 + flutter, -30 - skin.tier * 2, -11 - flutter * 0.7);
       ctx.stroke();
 
-      // Visor streak
+      // Rear bracing arm + trailing bent leg
       ctx.shadowBlur = 0;
-      ctx.fillStyle = colors.visor;
-      ctx.fillRect(0, -h + 8, hw - 5, 4);
+      ctx.strokeStyle = colors.secondary;
+      ctx.lineWidth = 3.6;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, -11);
+      ctx.lineTo(-16, -2);
+      ctx.moveTo(2, -7);
+      ctx.lineTo(-4, -2);
+      ctx.lineTo(8, -2);
+      ctx.stroke();
 
-      // Skin-specific dynamic slide accents (tier-scaled, zero shadowBlur overhead)
+      // Reclining cyber jacket torso
+      ctx.save();
+      ctx.translate(-2, -10);
+      ctx.rotate(-0.52);
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-11, -6, 20, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = colors.secondary;
+      ctx.fillRect(-7, -2, 12, 3);
+      ctx.restore();
+
+      // Extended front kicking leg (sliding low across ground)
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(2, -6);
+      ctx.lineTo(14, -4);
+      ctx.lineTo(hw - 1, -2);
+      ctx.stroke();
+
+      // Humanoid head + cyber visor
+      const headX = -11;
+      const headY = -18;
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Hair / helmet crest + glowing visor
+      ctx.fillStyle = colors.secondary;
+      ctx.beginPath();
+      ctx.arc(headX - 1, headY - 1.5, 6.5, Math.PI * 1.05, Math.PI * 1.9);
+      ctx.fill();
+      ctx.fillStyle = colors.visor;
+      ctx.fillRect(headX + 1, headY - 2, 6.5, 3.6);
+
+      // Skin-specific tier slide FX (purely visual)
       if (skin.tier >= 1) {
         const flicker = Math.sin(game.elapsedTime * 36) * 3;
         ctx.strokeStyle = colors.secondary;
@@ -996,18 +1197,22 @@ export class NeonRenderer {
         ctx.restore();
       }
     } else {
-      // Forward-leaning cyber prism runner
-      const lean = p.grounded ? 4 : Math.max(-4, Math.min(7, p.vy * 0.008));
+      // Articulated humanoid cyber-runner (seamless visual match with cutscene protagonist_cyber)
+      const lean = p.grounded ? 3.5 : Math.max(-3, Math.min(6, p.vy * 0.007));
+      const stridePhase = p.runCycle * 1.15;
+      const swing = p.grounded ? Math.sin(stridePhase) : 0.75;
+      const oppSwing = p.grounded ? Math.sin(stridePhase + Math.PI) : -0.65;
+      const flutter = Math.sin(game.elapsedTime * 22) * 3;
 
-      // Skin-specific rear silhouette & airborne wing/thruster accents (purely visual, zero hitbox change)
+      // Skin-specific rear wings / halo / thruster accents (purely visual, zero hitbox change)
       if (skin.id === 'volt' || skin.id === 'emerald' || skin.id === 'crimson' || skin.id === 'frost' || skin.id === 'ghost') {
         ctx.save();
         ctx.strokeStyle = colors.secondary;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-hw + 2 + lean * 0.5, -h + 10);
-        ctx.lineTo(-hw - 8, -h + (skin.id === 'volt' || skin.id === 'emerald' ? 3 : 16));
-        ctx.lineTo(-hw + 1, -h + 24);
+        ctx.moveTo(-8 + lean * 0.5, -h + 15);
+        ctx.lineTo(-19, -h + (skin.id === 'volt' || skin.id === 'emerald' ? 7 : 20));
+        ctx.lineTo(-9, -h + 29);
         ctx.stroke();
         ctx.restore();
       } else if (skin.id === 'solar') {
@@ -1015,7 +1220,7 @@ export class NeonRenderer {
         ctx.strokeStyle = colors.secondary;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-4 + lean, -h - 2);
+        ctx.moveTo(-3 + lean, -h - 2);
         ctx.lineTo(4 + lean, -h - 8);
         ctx.lineTo(10 + lean, -h - 1);
         ctx.stroke();
@@ -1026,22 +1231,21 @@ export class NeonRenderer {
         ctx.strokeStyle = colors.secondary;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-hw + 2 + lean * 0.5, -h + 8);
-        ctx.lineTo(-hw - 14 - wingFlare, -h - 4 - wingFlare * 0.5);
-        ctx.lineTo(-hw - 6, -h + 22);
+        ctx.moveTo(-8 + lean * 0.5, -h + 13);
+        ctx.lineTo(-24 - wingFlare, -h - 2 - wingFlare * 0.5);
+        ctx.lineTo(-14, -h + 25);
         ctx.stroke();
         ctx.strokeStyle = colors.visor;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(-hw + 2 + lean * 0.4, -h + 18);
-        ctx.lineTo(-hw - 12 - wingFlare * 0.7, -h + 28);
-        ctx.lineTo(-hw, -h + 34);
+        ctx.moveTo(-7 + lean * 0.4, -h + 22);
+        ctx.lineTo(-21 - wingFlare * 0.7, -h + 31);
+        ctx.lineTo(-9, -h + 36);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Airborne upward jump thruster flare for tier >= 3 skins
-      if (!p.grounded && p.vy < -60 && skin.tier >= 3) {
+      if (!p.grounded && p.vy * game.gravityDir < -60 && skin.tier >= 3) {
         ctx.save();
         ctx.fillStyle = colors.secondary;
         ctx.globalAlpha = 0.8;
@@ -1054,43 +1258,111 @@ export class NeonRenderer {
         ctx.restore();
       }
 
+      const hipX = -1;
+      const hipY = -19;
+      const shoulderX = 1 + lean * 0.7;
+      const shoulderY = -36;
+      const headX = 3 + lean * 0.9;
+      const headY = -44.5;
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Flowing neon scarf behind neck (signature silhouette from cutscene)
+      ctx.shadowBlur = 8;
+      ctx.strokeStyle = colors.secondary;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(shoulderX - 3, shoulderY + 1);
+      ctx.quadraticCurveTo(shoulderX - 13, shoulderY - 2 + flutter, shoulderX - 22, shoulderY + 4 - flutter * 0.6);
+      ctx.stroke();
+
+      // Back arm & back leg (darker secondary depth)
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = colors.secondary;
+      ctx.lineWidth = 3.6;
+      // Back leg
+      const backKneeX = hipX + oppSwing * 7;
+      const backKneeY = hipY + 9 - Math.max(0, oppSwing) * 2.5;
+      const backFootX = backKneeX + oppSwing * 5 - 3;
+      const backFootY = p.grounded ? -1 : hipY + 15 + oppSwing * 3;
+      ctx.beginPath();
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(backKneeX, backKneeY);
+      ctx.lineTo(backFootX, Math.min(-1, backFootY));
+      ctx.stroke();
+      // Back arm
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(shoulderX, shoulderY + 2);
+      ctx.lineTo(shoulderX + swing * 6 - 2, shoulderY + 10);
+      ctx.lineTo(shoulderX + swing * 11, shoulderY + 7);
+      ctx.stroke();
+
+      // Humanoid Cyber Jacket Torso
+      ctx.shadowColor = colors.primary;
+      ctx.shadowBlur = 10;
       ctx.fillStyle = colors.bodyFill;
       ctx.strokeStyle = colors.primary;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(-hw + 3 + lean, -h);
-      ctx.lineTo(hw + lean, -h + 6);
-      ctx.lineTo(hw - 3, -6);
-      ctx.lineTo(-hw + 2, -6);
+      ctx.moveTo(shoulderX - 7, shoulderY - 1);
+      ctx.lineTo(shoulderX + 8, shoulderY + 1);
+      ctx.lineTo(hipX + 6, hipY + 2);
+      ctx.lineTo(hipX - 6, hipY + 2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing inner core strip
+      // Glowing chest core / jacket energy strip
       ctx.shadowBlur = 0;
       ctx.fillStyle = colors.secondary;
       if (skin.id === 'ghost') {
-        ctx.fillRect(-hw + 6 + lean * 0.4, -h + 18, rect.w - 12, 2);
-        ctx.fillRect(-hw + 6 + lean * 0.3, -h + 26, rect.w - 14, 2);
-        ctx.fillRect(-hw + 6 + lean * 0.2, -h + 34, rect.w - 16, 2);
+        ctx.fillRect(shoulderX - 4, shoulderY + 4, 8, 2);
+        ctx.fillRect(shoulderX - 4, shoulderY + 9, 8, 2);
+        ctx.fillRect(shoulderX - 3, shoulderY + 14, 6, 2);
       } else {
-        ctx.fillRect(-3 + lean * 0.4, -h + 16, 6, h - 26);
+        ctx.fillRect(shoulderX - 2, shoulderY + 4, 4, 12);
       }
 
-      // Sharp cyber visor eye
-      ctx.fillStyle = colors.visor;
-      ctx.fillRect(1 + lean * 0.85, -h + 9, hw - 3, 5);
-
-      // Animated geometric energy legs / hover thrusters
-      const stride = p.grounded ? Math.sin(p.runCycle) * 7 : 4;
+      // Front leg (bright primary contour)
       ctx.strokeStyle = colors.primary;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
+      const frontKneeX = hipX + swing * 8 + 1;
+      const frontKneeY = hipY + 9 - Math.max(0, swing) * 3;
+      const frontFootX = frontKneeX + swing * 5 - 2;
+      const frontFootY = p.grounded ? -1 : hipY + 15 - swing * 3;
       ctx.beginPath();
-      ctx.moveTo(-4, -6);
-      ctx.lineTo(-4 - stride, 0);
-      ctx.moveTo(5, -6);
-      ctx.lineTo(5 + stride, 0);
+      ctx.moveTo(hipX + 1, hipY);
+      ctx.lineTo(frontKneeX, frontKneeY);
+      ctx.lineTo(frontFootX, Math.min(-1, frontFootY));
       ctx.stroke();
+
+      // Front pumping arm
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(shoulderX + 2, shoulderY + 3);
+      ctx.lineTo(shoulderX + oppSwing * 6 + 3, shoulderY + 10);
+      ctx.lineTo(shoulderX + oppSwing * 10 + 6, shoulderY + 6);
+      ctx.stroke();
+
+      // Humanoid Head + Cyber Hair/Helmet + Glowing Visor
+      ctx.fillStyle = colors.bodyFill;
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Sleek forward-swept hair/helmet crest
+      ctx.fillStyle = colors.secondary;
+      ctx.beginPath();
+      ctx.arc(headX - 0.5, headY - 1.5, 6.8, Math.PI * 1.02, Math.PI * 1.92);
+      ctx.fill();
+      // Glowing forward-facing cyber visor
+      ctx.fillStyle = colors.visor;
+      ctx.fillRect(headX + 1, headY - 2, 6.6, 3.8);
     }
 
     // Post-campaign endless loop role indicator above the runner

@@ -374,6 +374,18 @@ body,
 
 .menu-actions-sub {
   margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+}
+
+.menu-actions-sub .btn {
+  padding: 9px 10px;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-punish {
@@ -1506,5 +1518,290 @@ kbd {
     font-size: 15px;
     line-height: 1.45;
     min-height: 2.2em;
+  }
+}
+
+/* --- v1.6 Dimensional Rift HUD, Mobile Skill FABs, Tabs & Achievements --- */
+.stat-rift {
+  min-width: 112px;
+}
+
+.rift-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #00f0ff, #7df9ff);
+  transition: width 0.06s linear;
+}
+
+.stat-rift.virtual .rift-fill {
+  background: linear-gradient(90deg, #ff2a5f, #ff85a1);
+}
+
+.btn-rift {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(255, 42, 95, 0.25));
+  border-color: rgba(255, 42, 95, 0.58);
+  color: #ffe3ec;
+}
+
+.campaign-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.campaign-tab {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.campaign-tab.active {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.14);
+  color: #ffffff;
+}
+
+/* --- Crisp Responsive In-Game Story Comm Subtitle Bar --- */
+.story-comm-bar {
+  position: fixed;
+  top: calc(66px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  width: min(92vw, 660px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 14px;
+  background: rgba(5, 10, 26, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(0, 240, 255, 0.65);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  text-align: left;
+  transition: opacity 0.2s ease;
+}
+
+.story-comm-bar.hidden {
+  display: none;
+}
+
+.story-comm-speaker {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: clamp(11px, 2.8vw, 12px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(0, 240, 255, 0.16);
+  color: #7df9ff;
+}
+
+.story-comm-text {
+  font-size: clamp(15px, 3.8vw, 18px);
+  font-weight: 600;
+  line-height: 1.45;
+  color: #f4f9ff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+.mobile-skill-dock {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 22;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.mobile-skill-dock.hidden {
+  display: none;
+}
+
+.skill-fab {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 240, 255, 0.6);
+  background: rgba(6, 12, 28, 0.62);
+  backdrop-filter: blur(6px);
+  color: #eef8ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.skill-fab.hidden {
+  display: none;
+}
+
+.skill-fab-dim.virtual {
+  border-color: rgba(255, 42, 95, 0.78);
+  background: rgba(38, 6, 20, 0.7);
+}
+
+.skill-fab-grav {
+  border-color: rgba(212, 115, 255, 0.65);
+}
+
+.skill-fab-grav.inverted {
+  background: rgba(32, 10, 48, 0.78);
+  box-shadow: 0 0 18px rgba(212, 115, 255, 0.45);
+}
+
+.skill-fab.cooling {
+  opacity: 0.68;
+}
+
+.skill-ring {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.skill-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 3;
+}
+
+.skill-ring-fg {
+  fill: none;
+  stroke: #00f0ff;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 119.38;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.05s linear;
+}
+
+.skill-fab-dim.virtual .skill-ring-fg {
+  stroke: #ff2a5f;
+}
+
+.skill-fab-grav .skill-ring-fg {
+  stroke: #d473ff;
+}
+
+.skill-fab-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.skill-fab-key {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.achievements-grid {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  text-align: left;
+}
+
+.achievement-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.achievement-card.unlocked {
+  border-color: rgba(255, 230, 77, 0.55);
+  background: rgba(255, 230, 77, 0.08);
+}
+
+.achievement-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4f8ff;
+}
+
+.achievement-card.unlocked .achievement-head {
+  color: var(--gold);
+}
+
+.achievement-desc {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.achievement-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.achievement-bar-fill {
+  height: 100%;
+  background: var(--cyan);
+}
+
+.achievement-card.unlocked .achievement-bar-fill {
+  background: var(--gold);
+}
+
+@media (max-width: 560px) {
+  .achievements-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 430px) {
+  .story-comm-bar {
+    top: calc(52px + env(safe-area-inset-top));
+    padding: 6px 12px;
+  }
+
+  .story-comm-text {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .mobile-skill-dock {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+
+  .skill-fab {
+    width: 56px;
+    height: 56px;
   }
 }

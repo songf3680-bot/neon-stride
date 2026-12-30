@@ -554,8 +554,18 @@ function drawActor(
   ctx.lineTo(10, -2);
   ctx.stroke();
 
-  // Torso (coat / cyber jacket)
+  // Torso (coat / cyber jacket) + signature flowing cyber scarf matching gameplay runner
   const torsoTop = -legH - 36 + breath;
+  if (kind !== 'protagonist_human') {
+    const flutter = Math.sin(t * 7) * 4;
+    ctx.strokeStyle = colors.visor;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-facing * 6, torsoTop + 3);
+    ctx.quadraticCurveTo(-facing * 20, torsoTop - 1 + flutter, -facing * 32, torsoTop + 8 - flutter * 0.5);
+    ctx.stroke();
+  }
   ctx.fillStyle = colors.body;
   ctx.strokeStyle = colors.trim;
   ctx.lineWidth = 2.2;
@@ -564,9 +574,9 @@ function drawActor(
   ctx.fill();
   ctx.stroke();
 
-  // Scarf / cyber energy strip
+  // Chest energy stripe matching gameplay jacket
   ctx.fillStyle = colors.trim;
-  ctx.fillRect(-10, torsoTop + 8, 20, 4);
+  ctx.fillRect(-3, torsoTop + 8, 6, 20);
 
   // Head
   const headY = torsoTop - 15 + talkPulse * 0.4;
