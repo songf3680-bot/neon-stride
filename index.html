@@ -7,9 +7,9 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#070812" />
-    <title>NEON STRIDE // 赛博霓虹跑酷</title>
-    <script type="module" crossorigin src="./assets/index-C_BDZ8VO.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D8o9zsKo.css">
+    <title>NEON STRIDE v1.6 // 维度裂缝</title>
+    <script type="module" crossorigin src="./assets/index-Dr28Lflq.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C-kWy5nX.css">
   </head>
   <body>
     <div id="app">
@@ -47,6 +47,15 @@
               <div id="hud-story-fill" class="story-fill"></div>
             </div>
           </div>
+          <div id="hud-rift-box" class="stat-block stat-rift hidden">
+            <div class="shield-header">
+              <span id="hud-dim-label" class="stat-label">现实维度</span>
+              <span id="hud-grav-label" class="story-pct">正重力</span>
+            </div>
+            <div class="shield-track">
+              <div id="hud-dim-fill" class="rift-fill"></div>
+            </div>
+          </div>
         </div>
         <div class="hud-right">
           <div class="stat-block stat-best">
@@ -59,6 +68,32 @@
           </div>
         </div>
       </header>
+
+      <!-- Crisp Responsive In-Game Story Comm Bar (readable on mobile & desktop) -->
+      <div id="story-comm-bar" class="story-comm-bar hidden" aria-live="polite">
+        <span id="story-comm-speaker" class="story-comm-speaker">SYSTEM</span>
+        <span id="story-comm-text" class="story-comm-text"></span>
+      </div>
+
+      <!-- Mobile Ergonomic Dual-Thumb Rift Skill Bar (also supports Tap=Shift, Left/Right Swipe=Gravity) -->
+      <div id="mobile-skill-dock" class="mobile-skill-dock hidden" aria-label="维度裂缝技能键">
+        <button id="btn-skill-dim" class="skill-fab skill-fab-dim" type="button" aria-label="切换维度 (Q / 轻点屏幕)">
+          <svg class="skill-ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="skill-ring-bg" cx="22" cy="22" r="19" />
+            <circle id="ring-dim-progress" class="skill-ring-fg" cx="22" cy="22" r="19" />
+          </svg>
+          <span class="skill-fab-icon">◈</span>
+          <span class="skill-fab-key">维切·轻点</span>
+        </button>
+        <button id="btn-skill-grav" class="skill-fab skill-fab-grav" type="button" aria-label="反转重力 (E / 左右滑)">
+          <svg class="skill-ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="skill-ring-bg" cx="22" cy="22" r="19" />
+            <circle id="ring-grav-progress" class="skill-ring-fg" cx="22" cy="22" r="19" />
+          </svg>
+          <span class="skill-fab-icon">⇅</span>
+          <span class="skill-fab-key">重力·横滑</span>
+        </button>
+      </div>
 
       <!-- Milestone Banner -->
       <div id="milestone-toast" class="milestone-toast hidden" aria-hidden="true"></div>
@@ -93,19 +128,23 @@
           </div>
           <div class="menu-actions menu-actions-sub">
             <button id="btn-endless" class="btn btn-ghost" type="button">无尽模式</button>
+            <button id="btn-rift-endless" class="btn btn-rift hidden" type="button">裂缝无尽</button>
+            <button id="btn-achievements" class="btn btn-ghost" type="button">成就</button>
             <button id="btn-title-mute" class="btn btn-ghost" type="button">音效：开</button>
+            <button id="btn-voice-toggle" class="btn btn-ghost" type="button">配音：开</button>
+            <button id="btn-reduced-motion" class="btn btn-ghost" type="button">动效：全</button>
           </div>
 
           <div class="controls-guide">
             <div class="guide-col">
               <span class="guide-title">电脑键盘</span>
-              <span><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> 跳跃（长短按调高度）</span>
-              <span><kbd>↓</kbd> / <kbd>S</kbd> 按住持续滑铲 · 空中速降 · 穿层</span>
+              <span><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> 跳跃 · <kbd>↓</kbd> / <kbd>S</kbd> 滑铲/速降/穿层</span>
+              <span><kbd>Q</kbd> 切换维度（0.6s） · <kbd>E</kbd> 反转重力（1.0s） · <kbd>P</kbd>/<kbd>Esc</kbd> 暂停</span>
             </div>
             <div class="guide-col">
-              <span class="guide-title">手机滑屏</span>
-              <span><strong>上滑</strong> 起跳（可打断滑铲）</span>
-              <span><strong>下滑按住</strong> 持续滑铲 · 速降 · 穿层下落</span>
+              <span class="guide-title">手机触屏</span>
+              <span><strong>上滑</strong> 跳跃 · <strong>下滑按住</strong> 持续滑铲/速降/穿层</span>
+              <span><strong>轻点屏幕</strong> 秒切维度 · <strong>左右横滑</strong> 反转重力（也支持左下/右下双拇指键）</span>
             </div>
           </div>
         </div>
@@ -123,6 +162,15 @@
               <span class="shop-balance-label">已突破</span>
               <strong id="campaign-progress">0/12</strong>
             </div>
+          </div>
+
+          <div class="campaign-tabs" role="tablist" aria-label="剧情章节切换">
+            <button id="tab-campaign-main" class="campaign-tab active" type="button" role="tab" aria-selected="true">
+              主线 · 逆向反杀 (12关)
+            </button>
+            <button id="tab-campaign-rift" class="campaign-tab" type="button" role="tab" aria-selected="false">
+              v1.6 维度裂缝 (5关)
+            </button>
           </div>
 
           <div id="campaign-grid" class="campaign-grid"></div>
@@ -222,6 +270,26 @@
             <button id="btn-gameover-menu" class="btn btn-ghost" type="button">返回主界面</button>
           </div>
           <p id="gameover-restart-hint" class="restart-hint">按 <kbd>Space</kbd> 或 <strong>轻点 / 上滑</strong> 立即重开</p>
+        </div>
+      </section>
+
+      <!-- Achievements Overlay -->
+      <section id="screen-achievements" class="overlay hidden" aria-label="成就系统">
+        <div class="panel panel-shop">
+          <div class="shop-topbar">
+            <div class="shop-title-group">
+              <h2 class="panel-heading">维度裂缝 · 成就殿堂</h2>
+              <span class="shop-sub">记录双维度穿越、失重奔跑与无伤通关挑战</span>
+            </div>
+            <div class="shop-balance">
+              <span class="shop-balance-label">已解锁</span>
+              <strong id="achievements-count">0/6</strong>
+            </div>
+          </div>
+          <div id="achievements-grid" class="achievements-grid"></div>
+          <div class="menu-actions">
+            <button id="btn-achievements-back" class="btn btn-primary" type="button">返回主界面</button>
+          </div>
         </div>
       </section>
 
